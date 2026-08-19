@@ -1,10 +1,10 @@
 ---
 title: "PUT /diagram/templates/:diagramId — Update a Template"
-sidebarTitle: "PUT /diagram/templates/:id"
-description: "Replace an existing template's data. Accepts multipart/form-data. If no new image is uploaded, the existing preview image is automatically preserved in the database."
+sidebarTitle: "Update Template"
+description: "Update a shared template's fields via multipart/form-data. All body fields are optional per the update schema; include only those you wish to change."
 ---
 
-The Update Template endpoint replaces the metadata and diagram data of an existing shared template. Like the create endpoint, the request body must be sent as `multipart/form-data` because an optional new preview image may be included. All body fields are optional in the update schema — you only need to send the fields you want to change. Crucially, if you omit the `preview_image` file, the server detects `req.file` as `undefined` and skips the `preview_image` column in the `UPDATE` statement, preserving whatever image was previously stored.
+The Update Template endpoint writes new values to an existing shared template's record. The request body must be sent as `multipart/form-data` because an optional replacement preview image may be included. The Zod `updateTemplateSchema` marks every text field (`name`, `description`, `category_id`, `template_data`) as optional, meaning the request will pass validation if you omit them — but the underlying `UPDATE` statement always writes all four text columns to the database. If you need to preserve the current values of those fields, you must include them in the form even if they are unchanged. The only field that is truly skipped when omitted is `preview_image`: the model conditionally appends the `preview_image = $6` clause only when `req.file` is present, so leaving it out keeps the existing stored image intact.
 
 ## Endpoint
 
@@ -135,6 +135,6 @@ Returned when no template exists with the given `diagramId`, or when the update 
 
 ---
 
-<Tip>
-  To update only the preview image without changing any text fields, send just the `preview_image` file in the form — all other fields are optional. The server will update only the `preview_image` column and set `updated_at` to the current timestamp.
-</Tip>
+<Warning>
+  The `UPDATE` statement always overwrites `name`, `description`, `category_id`, and `template_data` with whatever values are present in the request body. If you omit a text field, the column will be set to `undefined` (treated as `NULL` by the PostgreSQL driver). To preserve existing values, re-send them even if they have not changed. Only `preview_image` is truly skipped when omitted — the model appends that column to the query only when a file is uploaded.
+</Warning>

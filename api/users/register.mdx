@@ -1,6 +1,6 @@
 ---
-title: "POST /users — Register a New User Account"
-sidebarTitle: "POST /users"
+title: "POST /users — Register a New Graphora User Account"
+sidebarTitle: "Register User"
 description: "Create a new Graphora user account by supplying an email, password, first name, and last name. Returns HTTP 201 on success with a confirmation message."
 ---
 
@@ -54,7 +54,7 @@ curl -X POST http://localhost:4000/users \
 ## Error Responses
 
 | Status | Condition | Details |
-|--------|-----------|---------|
+|--------|-----------|---------| 
 | `400`  | Validation failure | The request body failed Zod validation. The `message` field contains an array of per-field validation errors, e.g. invalid email format, password shorter than 8 chars, or `name`/`lastName` shorter than 3 chars. |
 | `500`  | Email already registered | An account with the supplied email already exists. Message: `"El email ya se encuentra registrado"`. |
 | `500`  | Internal server error | An unexpected database or runtime error occurred. Response includes `message` and `error` fields. |

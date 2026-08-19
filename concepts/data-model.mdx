@@ -1,7 +1,7 @@
 ---
-title: "Graphora API Data Model and Database Schema"
+title: "Graphora API PostgreSQL Data Model and Schema Reference"
 sidebarTitle: "Data Model"
-description: "A detailed reference for the four PostgreSQL tables powering Graphora, their column types and constraints, foreign-key relationships, and diagram lifecycle statuses."
+description: "PostgreSQL schema reference for Graphora: tables, column types, constraints, foreign keys, and diagram lifecycle status codes explained."
 ---
 
 The Graphora API persists all data in PostgreSQL across four core tables — `users`, `categories`, `templates`, and `user_diagrams` — plus a `refresh_tokens` table that supports the JWT authentication flow. Schemas are managed with Sequelize-CLI migrations, which means every column type, constraint, and default value is version-controlled and reproducible across environments. Understanding the data model is essential for interpreting API responses and designing client-side state.
@@ -48,17 +48,17 @@ Organises diagram templates into named groups. The `active` flag uses a single-c
 
 ```sql
 CREATE TABLE categories (
-  category_id BIGINT  PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
-  name        VARCHAR NOT NULL,
-  active      CHAR(1) NOT NULL DEFAULT 'S',
+  category_id BIGSERIAL PRIMARY KEY,
+  name        VARCHAR   NOT NULL,
+  active      CHAR(1)   NOT NULL DEFAULT 'S',
   created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 ```
 
 <Expandable title="Column reference">
-  <ResponseField name="category_id" type="BIGINT" required>
-    Auto-incrementing integer primary key.
+  <ResponseField name="category_id" type="BIGSERIAL" required>
+    Auto-incrementing integer primary key (`BIGSERIAL`).
   </ResponseField>
   <ResponseField name="name" type="VARCHAR" required>
     Human-readable category label (e.g. "Flowcharts", "ER Diagrams").
@@ -82,20 +82,20 @@ Holds the official diagram templates that users can browse and copy into their p
 
 ```sql
 CREATE TABLE templates (
-  template_id   BIGINT  PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
-  name          VARCHAR NOT NULL,
-  category_id   BIGINT  NOT NULL REFERENCES categories(category_id)
-                        ON DELETE RESTRICT ON UPDATE CASCADE,
-  template_data JSONB   NOT NULL,
-  preview_image TEXT    NOT NULL,
+  template_id   BIGSERIAL PRIMARY KEY,
+  name          VARCHAR   NOT NULL,
+  category_id   BIGINT    NOT NULL REFERENCES categories(category_id)
+                          ON DELETE RESTRICT ON UPDATE CASCADE,
+  template_data JSONB     NOT NULL,
+  preview_image TEXT      NOT NULL,
   created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 ```
 
 <Expandable title="Column reference">
-  <ResponseField name="template_id" type="BIGINT" required>
-    Auto-incrementing integer primary key.
+  <ResponseField name="template_id" type="BIGSERIAL" required>
+    Auto-incrementing integer primary key (`BIGSERIAL`).
   </ResponseField>
   <ResponseField name="name" type="VARCHAR" required>
     Template display name.
@@ -125,23 +125,23 @@ Holds every personal diagram a user has created or saved. This is the central ta
 
 ```sql
 CREATE TABLE user_diagrams (
-  template_id   BIGINT  PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
-  user_id       UUID    NOT NULL REFERENCES users(userid)
-                        ON DELETE RESTRICT ON UPDATE CASCADE,
-  name          VARCHAR NOT NULL,
+  template_id   BIGSERIAL PRIMARY KEY,
+  user_id       UUID      NOT NULL REFERENCES users(userid)
+                          ON DELETE RESTRICT ON UPDATE CASCADE,
+  name          VARCHAR   NOT NULL,
   description   TEXT,
   template_data JSONB,
-  is_favorite   CHAR(1) DEFAULT 'N',
+  is_favorite   CHAR(1)   DEFAULT 'N',
   preview_image TEXT,
-  status        CHAR(1) DEFAULT 'A',
+  status        CHAR(1)   DEFAULT 'A',
   created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 ```
 
 <Expandable title="Column reference">
-  <ResponseField name="template_id" type="BIGINT" required>
-    Auto-incrementing integer primary key (the user's diagram ID).
+  <ResponseField name="template_id" type="BIGSERIAL" required>
+    Auto-incrementing integer primary key (`BIGSERIAL`) — the user's diagram ID.
   </ResponseField>
   <ResponseField name="user_id" type="UUID" required>
     Foreign key referencing `users.userid`. Deletion of a user is blocked (`RESTRICT`) while diagrams remain; updates cascade.

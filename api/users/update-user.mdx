@@ -1,6 +1,6 @@
 ---
 title: "PATCH /users — Update the Authenticated User Profile"
-sidebarTitle: "PATCH /users"
+sidebarTitle: "Update User"
 description: "Update one or more profile fields — email, name, last name, or password — for the currently authenticated user. All body fields are optional."
 ---
 
@@ -61,14 +61,14 @@ curl -X PATCH http://localhost:4000/users \
 ## Error Responses
 
 | Status | Code / Condition | Details |
-|--------|-----------------|---------|
+|--------|-----------------|---------| 
 | `400`  | Validation failure | The body failed Zod schema checks. Response `message` contains per-field validation error details. |
-| `400`  | No fields provided | All recognized fields were absent or empty. Message: `"No se proporcionaron campos para actualizar"`. |
 | `401`  | `TOKEN_REQUIRED` | No `Authorization` header present. |
 | `401`  | `TOKEN_EXPIRED` | The access token has expired. Refresh it via `POST /auth/refresh`. |
 | `403`  | `INVALID_TOKEN` | The access token signature is invalid. |
 | `404`  | User not found | The `userId` extracted from the JWT does not match any row in the `users` table. Message: `"Usuario no encontrado"`. |
-| `500`  | Email already taken | The requested new email is already registered to a different account. Message: `"El email ya se encuentra registrado"`. |
+| `404`  | No fields provided | All recognized fields were absent or empty. Message: `"No se proporcionaron campos para actualizar"`. |
+| `404`  | Email already taken | The requested new email is already registered to a different account. Message: `"El email ya se encuentra registrado"`. |
 | `500`  | Internal server error | An unexpected database or runtime error occurred. |
 
 <Note>

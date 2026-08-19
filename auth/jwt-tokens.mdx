@@ -1,5 +1,5 @@
 ---
-title: "JWT Access Tokens and Refresh Token Rotation"
+title: "JWT Token Rotation and Access Control in the Graphora API"
 sidebarTitle: "JWT Tokens"
 description: "Understand the Graphora two-token lifecycle: how access tokens are signed and validated, and how refresh token rotation keeps sessions secure."
 ---
@@ -54,11 +54,16 @@ The refresh token is a longer-lived JWT that also carries `{ userId }` but is si
   </Card>
 </CardGroup>
 
-The refresh token is persisted immediately after login using a parameterised query:
+The refresh token is persisted immediately after login by `tokenService.storeRefreshToken()` in `app/util/jwtUtils.js`. The method runs a parameterised query, interpolating the configured expiry interval directly from `config.jwtRefreshExpiresIn`:
 
-```sql
-INSERT INTO refresh_tokens (token, userid, expiresat)
-VALUES ($1, $2, NOW() + INTERVAL '<JWTREFRESHEXPIRESIN>');
+```js
+static async storeRefreshToken(userId, token) {
+    await pool.query(`
+        INSERT INTO refresh_tokens (token, userid, expiresat)
+        VALUES ($1, $2, NOW() + INTERVAL '${config.jwtRefreshExpiresIn}')`,
+        [token, userId]
+    );
+}
 ```
 
 ## Token Rotation Flow
@@ -137,18 +142,24 @@ Each time a client refreshes its session, the old refresh token is deleted and a
   </Step>
 </Steps>
 
-## Logout and Token Invalidation
+## Token Invalidation
 
-When the user logs out, the client should call the logout endpoint and pass the active `refreshToken`. The server executes `tokenService.removeRefreshToken(token)`, which issues a `DELETE` against the `refresh_tokens` table:
+When the user's session should be ended, the client passes the active `refreshToken` to the logout handler. The server executes `tokenService.removeRefreshToken(token)`, which issues a `DELETE` against the `refresh_tokens` table:
 
-```sql
-DELETE FROM refresh_tokens WHERE token = $1 RETURNING *;
+```js
+static async removeRefreshToken(token) {
+    const { rows } = await pool.query(
+        `DELETE FROM refresh_tokens WHERE token = $1 RETURNING *`,
+        [token]
+    );
+    return rows[0];
+}
 ```
 
 Once deleted, the refresh token can never be used to obtain a new access token. Because access tokens are stateless, any in-flight access token remains technically valid until it naturally expires — this is an intentional trade-off in stateless JWT architecture.
 
 <Note>
-  There is no dedicated `POST /auth/logout` route in the public router file. Logout is handled via the controller action `loginController.logout`, which accepts `{ refreshToken }` in the request body and removes the token from the database. Refer to your integration layer for the exact exposed path.
+  There is no `POST /auth/logout` route registered in the auth router. The `loginController.logout` method exists and accepts `{ refreshToken }` in the request body to remove the token from the database, but it is not wired to a public route in `auth.routes.js`.
 </Note>
 
 <Warning>

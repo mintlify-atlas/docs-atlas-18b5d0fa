@@ -1,7 +1,7 @@
 ---
 title: "PUT /diagram/me/:diagramId — Update a User Diagram"
 sidebarTitle: "PUT /diagram/me/:id"
-description: "Replace a diagram's name, description, and template data. Accepts multipart/form-data. The existing preview image is preserved when no new file is uploaded."
+description: "Replace a diagram's name, description, and template_data. Accepts multipart/form-data and preserves the existing preview image when no new file is sent."
 ---
 
 The `PUT /diagram/me/:diagramId` endpoint performs a full replacement of a diagram's mutable fields — `name`, `description`, and `template_data`. Like the create endpoint, it expects `multipart/form-data` to support the optional preview image file. If you omit `preview_image` from the request, the existing image stored in the database is preserved. If you include a new file, it overwrites the previous one. The `updated_at` column is set to the current timestamp automatically. Only diagrams with `ACTIVE` status can be updated; trashed diagrams must be restored first.

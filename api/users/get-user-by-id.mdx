@@ -1,6 +1,6 @@
 ---
-title: "GET /users/:userId — Fetch a User by UUID"
-sidebarTitle: "GET /users/:userId"
+title: "GET /users/:userId — Retrieve a User's Public Profile"
+sidebarTitle: "Get User"
 description: "Retrieve a user's public profile — email, name, and lastname — by their UUID. No authentication required. Returns 404 when the user does not exist."
 ---
 
@@ -55,7 +55,7 @@ curl -X GET http://localhost:4000/users/a1b2c3d4-e5f6-7890-abcd-ef1234567890
 ## Error Responses
 
 | Status | Condition | Details |
-|--------|-----------|---------|
+|--------|-----------|---------| 
 | `404`  | User not found | No row in the `users` table matched the provided UUID. Message: `"Usuario no encontrado"`. |
 | `500`  | Internal server error | An unexpected database or runtime error occurred. Response includes `message` and `error` fields. |
 

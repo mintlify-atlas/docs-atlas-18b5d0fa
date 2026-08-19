@@ -1,10 +1,12 @@
 ---
-title: "DELETE /users/:idUser — Delete a User Account"
-sidebarTitle: "DELETE /users/:idUser"
-description: "Permanently delete a user account from the database by their UUID. Requires a valid JWT access token. Returns HTTP 200 with a confirmation message on success."
+title: "DELETE /users/:idUser — Permanently Remove a User"
+sidebarTitle: "Delete User"
+description: "Permanently delete a user account by their UUID. Requires a valid JWT Bearer token. Returns HTTP 200 with a confirmation message on success."
 ---
 
-The delete endpoint issues a `DELETE` statement against the `users` table for the UUID supplied in the path. The operation is permanent and irreversible — no soft-delete or archival is performed. Access is protected by the `verifyToken` middleware, which must successfully validate a Bearer token before the deletion is attempted.
+The delete endpoint issues a `DELETE` statement for the UUID supplied in the `:idUser` path parameter. The operation is permanent and irreversible — no soft-delete or archival is performed. Access is protected by the `verifyToken` middleware, which must successfully validate a Bearer token before the deletion is attempted.
+
+**Known bug in this endpoint:** The model method that backs this route queries the `usuarios` table (instead of `users`) and references the `iduser` column (instead of `userid`). As a result, the delete operation will fail at the database level for all requests — the controller will always return `404` with `"Usuario no encontrado"` regardless of whether the target user exists.
 
 ## Endpoint
 
@@ -42,11 +44,11 @@ curl -X DELETE http://localhost:4000/users/a1b2c3d4-e5f6-7890-abcd-ef1234567890 
 ## Error Responses
 
 | Status | Code / Condition | Details |
-|--------|-----------------|---------|
+|--------|-----------------|---------| 
 | `401`  | `TOKEN_REQUIRED` | No `Authorization` header was included in the request. |
 | `401`  | `TOKEN_EXPIRED` | The access token has passed its expiry. Refresh it via `POST /auth/refresh`. |
 | `403`  | `INVALID_TOKEN` | The access token's cryptographic signature is invalid or the token has been tampered with. |
-| `404`  | User not found | The provided UUID did not match any row in the `users` table. Message: `"Usuario no encontrado"`. |
+| `404`  | User not found | The provided UUID did not match any row. Message: `"Usuario no encontrado"`. Currently, a model-level bug causes all delete attempts to return this status. |
 | `500`  | Internal server error | An unexpected database or runtime error occurred. Response includes `message` and `error` fields. |
 
 <Warning>
