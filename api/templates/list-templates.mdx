@@ -1,0 +1,124 @@
+---
+title: "GET /diagram/templates — List All Diagram Templates"
+sidebarTitle: "List Templates"
+description: "Retrieve all shared diagram templates. No authentication required. Preview images are returned as base64 data URIs embedded directly in the response."
+---
+
+The List Templates endpoint returns every shared template stored in Graphora's `templates` table. Because templates are platform-wide resources (not tied to any user account), this endpoint requires no authentication — it is safe to call from a public-facing client. Preview images, when present, are automatically decoded from their binary storage format and returned as `data:image/png;base64,...` strings, so you can render them directly in an `<img>` tag without any additional processing.
+
+## Endpoint
+
+```
+GET /diagram/templates
+```
+
+**Authentication:** None required.
+
+---
+
+## Request
+
+This endpoint accepts no path parameters, query parameters, or request body.
+
+---
+
+## Example Request
+
+```curl
+curl -X GET http://localhost:4000/diagram/templates
+```
+
+---
+
+## Responses
+
+### 200 — Templates Retrieved
+
+Returns an object with a `templates` array. Each element in the array represents one template record.
+
+<ResponseField name="templates" type="array" required>
+  Array of template objects stored in the platform.
+
+  <Expandable title="Template object fields">
+    <ResponseField name="template_id" type="number">
+      Auto-incremented integer primary key that uniquely identifies the template.
+    </ResponseField>
+
+    <ResponseField name="name" type="string">
+      Human-readable name of the template. Guaranteed to be unique across all templates.
+    </ResponseField>
+
+    <ResponseField name="description" type="string | null">
+      Optional plain-text description of what the template represents. `null` if not provided at creation time.
+    </ResponseField>
+
+    <ResponseField name="category_id" type="number | null">
+      Integer foreign key linking this template to a category. `null` if the template has not been categorized.
+    </ResponseField>
+
+    <ResponseField name="template_data" type="object">
+      JSONB object containing the full diagram definition — nodes, edges, layout settings, and any other diagram-specific metadata. This object is stored and returned as-is.
+    </ResponseField>
+
+    <ResponseField name="preview_image" type="string | null">
+      Base64-encoded PNG preview of the diagram, formatted as a data URI (`data:image/png;base64,...`). `null` if no preview image was uploaded for this template.
+    </ResponseField>
+
+    <ResponseField name="created_at" type="string">
+      ISO 8601 timestamp indicating when the template was first created.
+    </ResponseField>
+
+    <ResponseField name="updated_at" type="string">
+      ISO 8601 timestamp of the most recent update to this template record.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+```json
+{
+  "templates": [
+    {
+      "template_id": 1,
+      "name": "Basic Flowchart",
+      "description": "A simple start-to-end flowchart layout",
+      "category_id": 2,
+      "template_data": {
+        "nodes": [],
+        "edges": []
+      },
+      "preview_image": "data:image/png;base64,iVBORw0KGgo...",
+      "created_at": "2024-03-15T10:22:00.000Z",
+      "updated_at": "2024-03-15T10:22:00.000Z"
+    }
+  ]
+}
+```
+
+---
+
+### 404 — No Templates Found
+
+Returned when the `templates` table exists but contains no rows.
+
+```json
+{
+  "message": "No se encontraron plantillas"
+}
+```
+
+### 500 — Internal Server Error
+
+Returned when a database query fails or an unexpected exception is thrown.
+
+```json
+{
+  "message": "Error interno del servidor",
+  "error": "<error detail>"
+}
+```
+
+---
+
+<Note>
+  The `preview_image` field is always returned as a `data:image/png;base64,...` URI when a preview exists. You can set this value directly as the `src` attribute of an `<img>` element — no additional decoding step is needed.
+</Note>

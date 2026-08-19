@@ -1,0 +1,97 @@
+---
+title: "Graphora API Architecture and Request Lifecycle"
+sidebarTitle: "Architecture"
+description: "Explore the layered MVC architecture of the Graphora Express app, from global middleware through routers and controllers down to the PostgreSQL database."
+---
+
+The Graphora API is structured as a layered Express application following the Model-View-Controller (MVC) pattern. Each incoming HTTP request travels through a predictable sequence of middleware, routing, and controller logic before any database work is performed, making the codebase easy to reason about and extend. Understanding this flow helps you predict where validation errors surface, how authentication is enforced, and how data reaches PostgreSQL.
+
+## Architecture Layers
+
+Every request in the Graphora API passes through the following layers in order:
+
+<Steps>
+  <Step title="Request">
+    An HTTP request arrives at `http://localhost:4000` (the PORT is configurable via the environment). The Node.js HTTP server hands the raw request to Express.
+  </Step>
+  <Step title="Middleware">
+    Express runs the global middleware stack before any route handler is consulted. Logging, body parsing, and CORS checks all happen here. Per-route middleware such as `verifyToken` fires next, immediately before the matching controller action.
+  </Step>
+  <Step title="Router">
+    Express matches the request path and HTTP method against one of the three registered route namespaces (`/auth`, `/users`, `/diagram`) and delegates to the appropriate router module.
+  </Step>
+  <Step title="Controller">
+    The controller function handles business logic: validating input with Zod, calling model/utility functions, and constructing the JSON response. Controllers are the only layer that writes to `res`.
+  </Step>
+  <Step title="Model / Utility">
+    Database queries are issued via the `pg` connection pool (raw SQL) or through Sequelize-CLI–managed migrations for schema management. JWT operations are handled in `tokenService` utility class.
+  </Step>
+  <Step title="PostgreSQL">
+    All persistent state — user accounts, diagrams, templates, categories, and refresh tokens — lives in a PostgreSQL database. Responses flow back up through the same chain.
+  </Step>
+</Steps>
+
+## Global Middleware Stack
+
+The following middleware is registered on the Express `app` instance in `app/app.js` and applies to **every** request:
+
+<CardGroup cols={2}>
+  <Card title="morgan ('dev')" icon="list">
+    HTTP request logger. Records method, path, status code, and response time to stdout using the `dev` format — colour-coded for easy local development reading.
+  </Card>
+  <Card title="express.json()" icon="brackets-curly">
+    Parses incoming requests with a `Content-Type: application/json` header and populates `req.body`. Required for all non-multipart endpoints.
+  </Card>
+  <Card title="corsMiddleware()" icon="globe">
+    A custom CORS middleware imported from `app/middlewares/cors.js`. Applies cross-origin resource sharing headers so browser-based clients can call the API.
+  </Card>
+  <Card title="x-powered-by disabled" icon="shield">
+    `app.disable('x-powered-by')` removes the `X-Powered-By: Express` response header, reducing information leakage about the server technology stack.
+  </Card>
+</CardGroup>
+
+### Per-Route Middleware
+
+Two authentication middlewares are selectively applied at the router level:
+
+<Tabs>
+  <Tab title="verifyToken">
+    Imported from `app/middlewares/tokenMiddleware.js` and attached to protected `/users` and `/diagram/me` routes. It reads the short-lived **access token** from the `Authorization` header (`Bearer <token>`), verifies its signature against `config.jwtSecret`, and populates `req.user` with the decoded payload (`{ userId }`).
+
+    Possible error responses:
+
+    | Scenario | HTTP Status | Code |
+    |---|---|---|
+    | Header missing | `401` | `TOKEN_REQUIRED` |
+    | Token expired | `401` | `TOKEN_EXPIRED` |
+    | Invalid signature | `403` | `INVALID_TOKEN` |
+
+  </Tab>
+  <Tab title="verifyRefreshToken">
+    Applied exclusively to `POST /auth/refresh`. Reads `refreshToken` from the request body, queries the `refresh_tokens` table to confirm it has not expired or been revoked, then verifies its signature against `config.jwtRefreshSecret`. On success, `req.user` is populated and a new access token is issued.
+
+    Possible error responses:
+
+    | Scenario | HTTP Status | Code |
+    |---|---|---|
+    | Body field missing | `400` | `TOKEN_REQUIRED` |
+    | Not found in DB / expired | `403` | `INVALID_TOKEN` |
+    | JWT signature expired | `401` | `TOKEN_EXPIRED` |
+    | Corrupt token | `403` | `TOKEN_INVALID` |
+
+  </Tab>
+</Tabs>
+
+## Route Namespaces
+
+The three top-level mount points defined in `app/app.js` map cleanly to the three domains of the platform:
+
+| Mount Point | Router Module | Purpose |
+|---|---|---|
+| `/auth` | `loginRouter` | User login and access-token refresh. No access-token guard on login; `verifyRefreshToken` guards the refresh endpoint. |
+| `/users` | `usersRouter` | User account management — create, read, update, and delete user records. Most write operations require `verifyToken`. |
+| `/diagram` | `diagramsRouter` | Template browsing (public) and personal diagram management (guarded by `verifyToken`). Also handles Multer file uploads for preview images. |
+
+<Note>
+  The `x-powered-by` response header is explicitly disabled via `app.disable('x-powered-by')`. This prevents Express from advertising itself in HTTP responses, which reduces the attack surface for fingerprint-based exploits.
+</Note>

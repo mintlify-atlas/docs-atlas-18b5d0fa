@@ -1,0 +1,113 @@
+---
+title: "GET /diagram/me/:diagramId — Fetch a Single User Diagram"
+sidebarTitle: "GET /diagram/me/:id"
+description: "Retrieve full details of one diagram by ID for the authenticated user, including template_data and a Base64-encoded preview image if one was uploaded."
+---
+
+The `GET /diagram/me/:diagramId` endpoint returns the complete record of a single diagram owned by the authenticated user. Unlike the list endpoint, the response includes the `updated_at` timestamp alongside the full `template_data` object and the Base64-encoded preview image. Only diagrams with `ACTIVE` status (`A`) are retrievable through this route — diagrams currently in the trash will return a 404.
+
+## Endpoint
+
+```
+GET /diagram/me/:diagramId
+```
+
+**Authentication:** Bearer token required in the `Authorization` header.
+
+## Path parameters
+
+<ParamField path="diagramId" type="number" required>
+  The unique identifier of the diagram to retrieve. This corresponds to the `template_id` field returned in the list endpoint.
+</ParamField>
+
+### Example request
+
+```bash
+curl -X GET http://localhost:4000/diagram/me/42 \
+  -H "Authorization: Bearer <accessToken>"
+```
+
+## Response
+
+### 200 OK
+
+Returns a `diagram` object containing the full diagram record.
+
+```json
+{
+  "diagram": {
+    "template_id": 42,
+    "name": "System Architecture v2",
+    "description": "High-level overview of the backend services",
+    "template_data": { "nodes": [], "edges": [] },
+    "created_at": "2024-05-10T14:32:00.000Z",
+    "updated_at": "2024-05-12T09:15:00.000Z",
+    "preview_image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAA..."
+  }
+}
+```
+
+<ResponseField name="diagram" type="object" required>
+  The full diagram record for the requested `diagramId`.
+
+  <Expandable title="Diagram object fields">
+    <ResponseField name="template_id" type="number">
+      Unique identifier for the diagram. Matches the `diagramId` supplied in the path.
+    </ResponseField>
+    <ResponseField name="name" type="string">
+      Human-readable name of the diagram.
+    </ResponseField>
+    <ResponseField name="description" type="string | null">
+      Optional description of the diagram. `null` if one was not provided at creation time.
+    </ResponseField>
+    <ResponseField name="template_data" type="object">
+      The full diagram data object as stored in the database (nodes, edges, layout metadata, etc.).
+    </ResponseField>
+    <ResponseField name="created_at" type="string (ISO 8601)">
+      Timestamp of when the diagram was first created.
+    </ResponseField>
+    <ResponseField name="updated_at" type="string (ISO 8601)">
+      Timestamp of the most recent update to this diagram record.
+    </ResponseField>
+    <ResponseField name="preview_image" type="string | null">
+      Base64-encoded data URI of the preview image in the form `data:image/png;base64,...`, or `null` if no image was uploaded.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Error responses
+
+<AccordionGroup>
+  <Accordion title="404 — Diagram not found">
+    Returned when no active diagram with the given `diagramId` exists for this user. This includes diagrams that have been moved to the trash.
+
+    ```json
+    { "message": "No se encontró el diagrama" }
+    ```
+  </Accordion>
+  <Accordion title="401 — Missing or malformed token">
+    Returned when the `Authorization` header is absent or the token cannot be parsed.
+
+    ```json
+    { "message": "Token not provided" }
+    ```
+  </Accordion>
+  <Accordion title="403 — Invalid or expired token">
+    Returned when the Bearer token has expired or its signature is invalid.
+
+    ```json
+    { "message": "Invalid or expired token" }
+    ```
+  </Accordion>
+  <Accordion title="500 — Internal server error">
+    Returned on unexpected database or server failures.
+
+    ```json
+    { "message": "Error al obtener los diagramas", "error": "<detail>" }
+    ```
+  </Accordion>
+</AccordionGroup>
+
+<Tip>
+  If you receive a 404 for a diagram you know exists, check whether it has been soft-deleted. Trashed diagrams are only accessible through [`GET /diagram/me/trash`](/api/diagrams/trash) and can be restored with [`PATCH /diagram/me/restore/:diagramId`](/api/diagrams/trash).
+</Tip>

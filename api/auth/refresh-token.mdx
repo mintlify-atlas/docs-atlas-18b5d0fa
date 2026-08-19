@@ -1,0 +1,63 @@
+---
+title: "POST /auth/refresh — Rotate JWT Refresh Token"
+sidebarTitle: "POST /auth/refresh"
+description: "Exchange a valid refresh token for a new access token and refresh token pair, permanently invalidating the old refresh token in the database."
+---
+
+The refresh endpoint enables seamless token rotation without requiring the user to re-enter their credentials. The `verifyRefreshToken` middleware first confirms that the submitted token exists in PostgreSQL and has a valid JWT signature, then the controller generates a fresh token pair — atomically removing the old refresh token and persisting the new one. This guarantees that each refresh token can only be used once.
+
+## Endpoint
+
+**`POST /auth/refresh`** — No `Authorization` header needed. The refresh token itself is the credential and is validated against the database by the `verifyRefreshToken` middleware before the controller runs.
+
+## Request Body
+
+<ParamField body="refreshToken" type="string" required>
+  The current, unexpired refresh token previously issued by `POST /auth` or an earlier `POST /auth/refresh` call.
+</ParamField>
+
+## Example Request
+
+```bash
+curl -X POST http://localhost:4000/auth/refresh \
+  -H "Content-Type: application/json" \
+  -d '{"refreshToken": "<your-refresh-token>"}'
+```
+
+## Response
+
+### 200 — Success
+
+<ResponseField name="accessToken" type="string">
+  A newly generated short-lived JWT. Use this in the `Authorization: Bearer <token>` header for protected endpoints.
+</ResponseField>
+
+<ResponseField name="refreshToken" type="string">
+  A newly generated long-lived JWT that replaces the one submitted in the request. Store it securely — it becomes the token for the next rotation cycle.
+</ResponseField>
+
+```json
+{
+  "accessToken": "<new short-lived JWT>",
+  "refreshToken": "<new long-lived JWT>"
+}
+```
+
+## Error Responses
+
+| Status | Code | Condition |
+|--------|------|-----------|
+| `400`  | `TOKEN_REQUIRED` | No `refreshToken` field present in the request body. |
+| `401`  | `TOKEN_EXPIRED` | The refresh token signature is valid but the token has passed its expiry time. |
+| `403`  | `INVALID_TOKEN` | The token was not found in the database (already rotated or revoked). |
+| `403`  | `TOKEN_INVALID` | The token's cryptographic signature is corrupt or tampered. |
+| `403`  | `USER_NOT_FOUND` | The `userId` decoded from the refresh token payload could not be identified. |
+| `500`  | — | Unexpected server-side error during token rotation. |
+
+<Warning>
+  The old refresh token is **permanently deleted** from the database the moment it is submitted to this endpoint. Never reuse a refresh token after calling `/auth/refresh` — subsequent requests with the same token will be rejected with `INVALID_TOKEN`.
+</Warning>
+
+<Tip>
+  Implement automatic refresh in your client by detecting `TOKEN_EXPIRED` (`401`) responses from any protected endpoint, then calling `POST /auth/refresh` transparently before retrying the original request.
+</Tip>

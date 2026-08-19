@@ -1,0 +1,74 @@
+---
+title: "DELETE /diagram/templates/:diagramId — Delete a Template"
+sidebarTitle: "DELETE /diagram/templates/:id"
+description: "Permanently delete a shared diagram template by its numeric ID. Returns 200 on success, 404 if the template does not exist or was already removed."
+---
+
+The Delete Template endpoint permanently removes a shared template record from the `templates` table. This is a hard delete — unlike user diagrams (which support a soft-delete trash workflow), templates do not have a status column or a restore path. Before executing the `DELETE` statement, the model checks that a row with the given `template_id` actually exists; if not, it returns a 404 rather than silently succeeding. No authentication is required to call this endpoint.
+
+## Endpoint
+
+```
+DELETE /diagram/templates/:diagramId
+```
+
+<Note>
+  This endpoint does not require authentication. Any caller can permanently delete any template by its ID. If your deployment needs to restrict deletion to admins, apply the `verifyToken` middleware and an authorization check before routing to this handler.
+</Note>
+
+---
+
+## Path Parameters
+
+<ParamField path="diagramId" type="number" required>
+  The numeric primary key (`template_id`) of the template to delete. Must correspond to an existing row in the `templates` table.
+</ParamField>
+
+---
+
+## Example Request
+
+```curl
+curl -X DELETE http://localhost:4000/diagram/templates/1
+```
+
+---
+
+## Responses
+
+### 200 — Template Deleted
+
+Returned when the template was found and successfully removed from the database.
+
+```json
+{
+  "message": "Plantilla eliminada correctamente"
+}
+```
+
+### 404 — Template Not Found
+
+Returned when no template with the given `diagramId` exists in the database. The existence check runs before the `DELETE` statement, so this error means the row was never present (or was already deleted in a prior request).
+
+```json
+{
+  "error": "Plantilla no encontrada "
+}
+```
+
+### 500 — Internal Server Error
+
+Returned when an unexpected exception is thrown during the database operation.
+
+```json
+{
+  "message": "Error interno del servidor",
+  "error": "<error detail>"
+}
+```
+
+---
+
+<Accordion title="Why is there no soft delete for templates?">
+  User diagrams in Graphora support a trash-based soft-delete workflow: they are first moved to a `DELETED` status and can be restored before being permanently removed. Templates, however, are shared platform-wide resources without an owner, so the API implements a straightforward hard delete. Calling this endpoint is irreversible — the row and its associated `preview_image` binary data are permanently removed from PostgreSQL.
+</Accordion>

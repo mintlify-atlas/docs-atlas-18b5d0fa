@@ -1,0 +1,113 @@
+---
+title: "GET /diagram/me — List the Authenticated User's Diagrams"
+sidebarTitle: "GET /diagram/me"
+description: "Returns all active diagrams belonging to the authenticated user, sorted by creation date descending. Deleted diagrams are excluded from this endpoint."
+---
+
+The `GET /diagram/me` endpoint returns every diagram the authenticated user has saved with an `ACTIVE` status (`A`). Results are ordered by `created_at` descending so the most recently created diagram appears first. The `userId` is read directly from the JWT payload — you never supply it in the request. Preview images, if present, are returned as Base64-encoded data URIs in the format `data:image/png;base64,...`.
+
+## Endpoint
+
+```
+GET /diagram/me
+```
+
+**Authentication:** Bearer token required in the `Authorization` header.
+
+## Request
+
+This endpoint accepts no path parameters, query parameters, or request body. The authenticated user is identified entirely from the JWT.
+
+### Example request
+
+```bash
+curl -X GET http://localhost:4000/diagram/me \
+  -H "Authorization: Bearer <accessToken>"
+```
+
+## Response
+
+### 200 OK
+
+Returns a `diagrams` array containing every active diagram belonging to the user.
+
+```json
+{
+  "diagrams": [
+    {
+      "template_id": 42,
+      "name": "System Architecture v2",
+      "description": "High-level overview of the backend services",
+      "template_data": { "nodes": [], "edges": [] },
+      "created_at": "2024-05-10T14:32:00.000Z",
+      "is_favorite": false,
+      "preview_image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAA..."
+    }
+  ]
+}
+```
+
+<ResponseField name="diagrams" type="array" required>
+  Array of active diagram objects belonging to the authenticated user, ordered by `created_at` descending.
+
+  <Expandable title="Diagram object fields">
+    <ResponseField name="template_id" type="number">
+      Unique identifier for the diagram. Use this value as the `diagramId` path parameter in other endpoints.
+    </ResponseField>
+    <ResponseField name="name" type="string">
+      Human-readable name of the diagram.
+    </ResponseField>
+    <ResponseField name="description" type="string | null">
+      Optional description of the diagram. `null` if not provided at creation time.
+    </ResponseField>
+    <ResponseField name="template_data" type="object">
+      The full diagram data object (nodes, edges, layout, etc.) as stored in the database.
+    </ResponseField>
+    <ResponseField name="created_at" type="string (ISO 8601)">
+      Timestamp of when the diagram was first saved.
+    </ResponseField>
+    <ResponseField name="is_favorite" type="boolean">
+      Whether the user has marked this diagram as a favorite. Use `PATCH /diagram/me/favorite/:diagramId` to toggle.
+    </ResponseField>
+    <ResponseField name="preview_image" type="string | null">
+      If a preview image was uploaded, this field contains a Base64-encoded data URI: `data:image/png;base64,...`. Otherwise `null`.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Error responses
+
+<AccordionGroup>
+  <Accordion title="400 — No diagrams found">
+    Returned when the user exists and is authenticated but has no active diagrams.
+
+    ```json
+    { "message": "No se encontraron diagramas" }
+    ```
+  </Accordion>
+  <Accordion title="401 — Missing or malformed token">
+    Returned when the `Authorization` header is absent or the token cannot be parsed.
+
+    ```json
+    { "message": "Token not provided" }
+    ```
+  </Accordion>
+  <Accordion title="403 — Invalid or expired token">
+    Returned when the Bearer token has expired or its signature is invalid.
+
+    ```json
+    { "message": "Invalid or expired token" }
+    ```
+  </Accordion>
+  <Accordion title="500 — Internal server error">
+    Returned on unexpected database or server failures.
+
+    ```json
+    { "message": "Error al obtener los diagramas", "error": "<detail>" }
+    ```
+  </Accordion>
+</AccordionGroup>
+
+<Note>
+  Only diagrams with status `A` (ACTIVE) are returned by this endpoint. Diagrams the user has moved to the trash (status `D`) are accessible via [`GET /diagram/me/trash`](/api/diagrams/trash) instead.
+</Note>

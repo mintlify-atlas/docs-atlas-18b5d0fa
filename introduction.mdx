@@ -1,0 +1,49 @@
+---
+title: "Graphora API: REST Backend for Diagram Management"
+sidebarTitle: "Introduction"
+description: "Graphora API is a Node.js/Express REST backend powering diagram creation, user management, and template storage on top of PostgreSQL with JWT auth."
+---
+
+Graphora API is a RESTful backend service built with Node.js 18.17.0 and Express 4 that powers the Graphora diagram-creation platform. It handles user registration and authentication, diagram template management, and personal diagram workspaces — storing preview images as binary data in PostgreSQL and returning them as Base64-encoded strings ready for the browser.
+
+## Key Features
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Clone the repo, configure your environment, run migrations, and have the server running locally in minutes.
+  </Card>
+  <Card title="Authentication Overview" icon="lock" href="/auth/overview">
+    Understand the two-token JWT strategy — short-lived access tokens and long-lived refresh tokens stored in the database.
+  </Card>
+  <Card title="Login Endpoint" icon="arrow-right-to-bracket" href="/api/auth/login">
+    Authenticate a user and receive both an `accessToken` and a `refreshToken` in a single request.
+  </Card>
+  <Card title="Architecture" icon="sitemap" href="/concepts/architecture">
+    Explore how routes, controllers, models, schemas, and middleware are layered across the three route namespaces.
+  </Card>
+</CardGroup>
+
+## Route Namespaces
+
+The API exposes three top-level route namespaces, each owning a distinct domain of the platform:
+
+| Namespace   | Responsibility                                                                 |
+|-------------|--------------------------------------------------------------------------------|
+| `/auth`     | Login and token refresh. Issues `accessToken` + `refreshToken` pairs.         |
+| `/users`    | User registration, profile retrieval, updates, and account deletion.           |
+| `/diagram`  | Diagram templates (public) and personal user diagrams (protected), with preview image uploads. |
+
+## Tech Stack
+
+<Note>
+  Graphora API requires **Node.js 18.17.0** (see `engines` in `package.json`). The full dependency set includes:
+
+  - **Runtime framework:** Express 4.21.2, Morgan 1.10.0, CORS 2.8.5
+  - **Database:** PostgreSQL via `pg` 8.13.1 connection pool; schema managed by Sequelize 6 + Sequelize-CLI
+  - **Auth:** `jsonwebtoken` 9.0.2 — two secrets, configurable expiry for both access and refresh tokens
+  - **Validation:** Zod 3.24.2 schemas on all incoming request bodies
+  - **File uploads:** Multer 2 — preview images sent as `multipart/form-data` and stored as binary in PostgreSQL
+  - **Security:** bcrypt 5.1.1 for password hashing; `x-powered-by` header disabled
+  - **IDs:** `uuid` 11.1.0 for generating unique identifiers
+  - **Config:** dotenv 16.4.7 — all runtime configuration is read from environment variables
+</Note>

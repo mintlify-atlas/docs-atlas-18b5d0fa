@@ -1,0 +1,122 @@
+---
+title: "Authenticate Requests to the Graphora API"
+sidebarTitle: "Overview"
+description: "Learn how to obtain access and refresh tokens from the Graphora API, attach them to protected requests, and handle token error codes correctly."
+---
+
+The Graphora API uses a dual-token authentication system built on JSON Web Tokens (JWT). Every client session receives a short-lived **access token** used to authorize API calls, and a long-lived **refresh token** stored server-side in PostgreSQL to renew the access token without requiring the user to log in again. Understanding which endpoints are public and which are protected — and how to handle token errors gracefully — is the first step to integrating with Graphora successfully.
+
+## Obtaining Tokens
+
+To start an authenticated session, send your user's credentials to the login endpoint. On success, the API returns both tokens together with basic user profile data.
+
+<CodeGroup>
+```bash Request
+curl -X POST http://localhost:4000/auth \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "user@example.com",
+    "password": "yourPassword"
+  }'
+```
+
+```json Response
+{
+  "message": "Inicio de sesión exitoso",
+  "accessToken": "<short-lived JWT>",
+  "refreshToken": "<long-lived JWT>",
+  "user": {
+    "name": "Jane",
+    "lastname": "Doe",
+    "email": "user@example.com"
+  }
+}
+```
+</CodeGroup>
+
+Store the `accessToken` in memory (e.g. a JavaScript variable) and the `refreshToken` in secure, persistent storage (e.g. an `httpOnly` cookie or encrypted local storage) — you will need the refresh token to silently renew the access token when it expires.
+
+## Using the Access Token
+
+Every protected endpoint requires the access token to be sent in the `Authorization` request header using the **Bearer** scheme.
+
+```bash
+curl -X GET http://localhost:4000/users \
+  -H "Authorization: Bearer <accessToken>"
+```
+
+No cookie or query-string token is accepted — the `Authorization` header is the only supported delivery mechanism.
+
+## Protected vs. Public Endpoints
+
+Not every route requires authentication. The table below lists all Graphora endpoints and their access level.
+
+| Method | Endpoint | Auth Required |
+|--------|----------|:-------------:|
+| `POST` | `/users` | ❌ Public |
+| `GET` | `/users/:userId` | ❌ Public |
+| `POST` | `/auth` | ❌ Public |
+| `POST` | `/auth/refresh` | ❌ Public* |
+| `GET` | `/diagram/templates` | ❌ Public |
+| `GET` | `/diagram/templates/:diagramId` | ❌ Public |
+| `GET` | `/users` | ✅ Bearer token |
+| `DELETE` | `/users/:idUser` | ✅ Bearer token |
+| `PATCH` | `/users` | ✅ Bearer token |
+| `GET` | `/diagram/me` | ✅ Bearer token |
+| `POST` | `/diagram/me` | ✅ Bearer token |
+| `GET` | `/diagram/me/:diagramId` | ✅ Bearer token |
+| `PATCH` | `/diagram/me/:diagramId` | ✅ Bearer token |
+| `DELETE` | `/diagram/me/:diagramId` | ✅ Bearer token |
+
+<Info>
+  `POST /auth/refresh` does not require an `Authorization` header, but it does require a valid `refreshToken` in the request body. The server validates the token against the database before issuing new credentials.
+</Info>
+
+## Token Error Responses
+
+The `verifyToken` middleware guards every protected route and returns one of three structured error responses when authentication fails. Your client should handle all three cases.
+
+<AccordionGroup>
+  <Accordion title="401 — TOKEN_REQUIRED">
+    Returned when the `Authorization` header is absent or the Bearer token value is empty.
+
+    ```json
+    {
+      "code": "TOKEN_REQUIRED",
+      "message": "Token no proporcionado"
+    }
+    ```
+
+    **Resolution:** Attach a valid `Authorization: Bearer <accessToken>` header to the request.
+  </Accordion>
+
+  <Accordion title="401 — TOKEN_EXPIRED">
+    Returned when a syntactically valid token is presented but its `exp` claim is in the past.
+
+    ```json
+    {
+      "code": "TOKEN_EXPIRED",
+      "message": "Token expirado"
+    }
+    ```
+
+    **Resolution:** Use `POST /auth/refresh` to obtain a new access token without re-authenticating.
+  </Accordion>
+
+  <Accordion title="403 — INVALID_TOKEN">
+    Returned when the token's cryptographic signature cannot be verified against the server's `JWT_SECRET`.
+
+    ```json
+    {
+      "code": "INVALID_TOKEN",
+      "message": "Token inválido"
+    }
+    ```
+
+    **Resolution:** Discard the stored tokens, redirect the user to log in again, and obtain fresh credentials.
+  </Accordion>
+</AccordionGroup>
+
+<Tip>
+  When your client receives a `TOKEN_EXPIRED` error, call `POST /auth/refresh` with the stored `refreshToken` to get a brand-new access token. This avoids disrupting the user experience with a full re-login, as long as the refresh token itself is still valid.
+</Tip>

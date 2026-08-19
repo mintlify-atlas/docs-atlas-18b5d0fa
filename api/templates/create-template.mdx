@@ -1,0 +1,125 @@
+---
+title: "POST /diagram/templates — Create a Diagram Template"
+sidebarTitle: "POST /diagram/templates"
+description: "Create a new shared diagram template. Accepts multipart/form-data including an optional preview image file uploaded via the preview_image field."
+---
+
+Creating a template stores a reusable diagram definition in Graphora's shared template library. Because the request may include a binary preview image, the body must be sent as `multipart/form-data` — not as `application/json`. The `template_data` field, which carries the full diagram JSON, must therefore be serialized to a string before being placed in the form; the server parses it back to a JSON object automatically before validation. Template names must be unique across the entire platform; attempting to create a duplicate name returns a 400 error.
+
+## Endpoint
+
+```
+POST /diagram/templates
+```
+
+<Note>
+  This endpoint does not require authentication. It is open to any caller without a Bearer token.
+</Note>
+
+---
+
+## Request Body — `multipart/form-data`
+
+All fields must be sent as multipart form fields (use `-F` in curl or `FormData` in JavaScript). Do **not** set `Content-Type: application/json`.
+
+<ParamField body="name" type="string" required>
+  Display name for the template. Must be at least 1 character long. Must be unique — the server checks the `templates` table for an existing record with the same name before inserting.
+</ParamField>
+
+<ParamField body="description" type="string">
+  Optional human-readable description of the template's purpose or layout. Accepts `null` or may be omitted entirely.
+</ParamField>
+
+<ParamField body="category_id" type="number">
+  Optional integer foreign key referencing a category. Accepts `null` or may be omitted. Must be an integer when provided.
+</ParamField>
+
+<ParamField body="template_data" type="string" required>
+  The diagram definition object serialized as a JSON string. The server calls `JSON.parse()` on this value before validating it with Zod. The parsed result must be a plain key-value record (object). Example: `'{"nodes":[],"edges":[]}'`.
+</ParamField>
+
+<ParamField body="preview_image" type="file">
+  Optional PNG (or other image) file attached under the `preview_image` multipart field name. Multer stores the file in memory as a binary buffer, which is then persisted directly to PostgreSQL. If omitted, the column is stored as `null`.
+</ParamField>
+
+---
+
+## Example Request
+
+```curl
+curl -X POST http://localhost:4000/diagram/templates \
+  -F "name=Basic Flowchart" \
+  -F "description=A simple start-to-end flowchart layout" \
+  -F "category_id=2" \
+  -F 'template_data={"nodes":[],"edges":[]}' \
+  -F "preview_image=@/path/to/preview.png"
+```
+
+---
+
+## Responses
+
+### 201 — Template Created
+
+```json
+{
+  "message": "Plantilla creada exitosamente"
+}
+```
+
+### 400 — Validation Error or Duplicate Name
+
+<Tabs>
+  <Tab title="Zod Validation Failure">
+    Returned when the request body fails the Zod schema check (e.g. `name` is missing or `template_data` is not a valid object).
+
+    ```json
+    {
+      "error": [
+        {
+          "code": "too_small",
+          "minimum": 1,
+          "type": "string",
+          "inclusive": true,
+          "exact": false,
+          "message": "String must contain at least 1 character(s)",
+          "path": ["name"]
+        }
+      ]
+    }
+    ```
+  </Tab>
+  <Tab title="Invalid template_data JSON">
+    Returned when the `template_data` form field cannot be parsed as JSON.
+
+    ```json
+    {
+      "message": "template_data no es un JSON válido"
+    }
+    ```
+  </Tab>
+  <Tab title="Duplicate Name">
+    Returned when a template with the same `name` already exists.
+
+    ```json
+    {
+      "error": "El nombre del diagrama ya se encuentra registrado"
+    }
+    ```
+  </Tab>
+</Tabs>
+
+### 500 — Internal Server Error
+
+```json
+{
+  "message": "Error interno del servidor",
+  "error": "<error detail>"
+}
+```
+
+---
+
+<Warning>
+  `template_data` must be sent as a **JSON-serialized string** in the multipart form field — not as a nested object. If you pass a raw object, the server will receive `[object Object]` and the JSON parse will fail, returning a 400 response. Always call `JSON.stringify(data)` before appending the value to your `FormData`.
+</Warning>

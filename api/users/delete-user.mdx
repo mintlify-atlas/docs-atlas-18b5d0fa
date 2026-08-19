@@ -1,0 +1,54 @@
+---
+title: "DELETE /users/:idUser — Delete a User Account"
+sidebarTitle: "DELETE /users/:idUser"
+description: "Permanently delete a user account from the database by their UUID. Requires a valid JWT access token. Returns HTTP 200 with a confirmation message on success."
+---
+
+The delete endpoint issues a `DELETE` statement against the `users` table for the UUID supplied in the path. The operation is permanent and irreversible — no soft-delete or archival is performed. Access is protected by the `verifyToken` middleware, which must successfully validate a Bearer token before the deletion is attempted.
+
+## Endpoint
+
+**`DELETE /users/:idUser`** — Bearer token authentication required.
+
+## Request Headers
+
+<ParamField header="Authorization" type="string" required>
+  Must be in the format `Bearer <accessToken>`. Obtain the token from `POST /auth` or `POST /auth/refresh`.
+</ParamField>
+
+## Path Parameters
+
+<ParamField path="idUser" type="string" required>
+  The UUID of the user account to delete. This corresponds to the `userid` (primary key) column in the `users` table. Example: `a1b2c3d4-e5f6-7890-abcd-ef1234567890`.
+</ParamField>
+
+## Example Request
+
+```bash
+curl -X DELETE http://localhost:4000/users/a1b2c3d4-e5f6-7890-abcd-ef1234567890 \
+  -H "Authorization: Bearer <your-access-token>"
+```
+
+## Response
+
+### 200 — Success
+
+```json
+{
+  "message": "Usuario eliminado con éxito"
+}
+```
+
+## Error Responses
+
+| Status | Code / Condition | Details |
+|--------|-----------------|---------|
+| `401`  | `TOKEN_REQUIRED` | No `Authorization` header was included in the request. |
+| `401`  | `TOKEN_EXPIRED` | The access token has passed its expiry. Refresh it via `POST /auth/refresh`. |
+| `403`  | `INVALID_TOKEN` | The access token's cryptographic signature is invalid or the token has been tampered with. |
+| `404`  | User not found | The provided UUID did not match any row in the `users` table. Message: `"Usuario no encontrado"`. |
+| `500`  | Internal server error | An unexpected database or runtime error occurred. Response includes `message` and `error` fields. |
+
+<Warning>
+  This operation is **permanent**. There is no soft-delete, recycle bin, or undo. Once a user is deleted, all associated data linked to that `userid` will need to be cleaned up separately by any dependent tables.
+</Warning>

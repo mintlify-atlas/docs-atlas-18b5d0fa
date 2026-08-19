@@ -1,0 +1,86 @@
+---
+title: "POST /auth — Login and Obtain JWT Tokens"
+sidebarTitle: "POST /auth"
+description: "Authenticate with email and password to receive a short-lived access token and a long-lived refresh token for all subsequent API requests."
+---
+
+The login endpoint validates the provided credentials against the database, hashes the password using bcrypt, and — on success — issues two signed JWTs: a short-lived `accessToken` for authorizing API calls and a long-lived `refreshToken` that is persisted in PostgreSQL for later rotation. Both tokens are signed with separate secrets configured via environment variables.
+
+## Endpoint
+
+**`POST /auth`** — No authentication required.
+
+## Request Body
+
+<ParamField body="email" type="string" required>
+  The registered user's email address. Normalized to lowercase before validation.
+</ParamField>
+
+<ParamField body="password" type="string" required>
+  The user's account password. Must be at least 8 characters long.
+</ParamField>
+
+## Example Request
+
+```bash
+curl -X POST http://localhost:4000/auth \
+  -H "Content-Type: application/json" \
+  -d '{"email": "user@example.com", "password": "mypassword"}'
+```
+
+## Response
+
+### 200 — Success
+
+<ResponseField name="message" type="string">
+  Human-readable confirmation. Value: `"Inicio de sesión exitoso"`.
+</ResponseField>
+
+<ResponseField name="accessToken" type="string">
+  A short-lived JWT. Include this as a Bearer token in the `Authorization` header for all protected endpoints.
+</ResponseField>
+
+<ResponseField name="refreshToken" type="string">
+  A long-lived JWT stored in the database. Use it with `POST /auth/refresh` to obtain new token pairs. Do not expose it client-side beyond secure storage.
+</ResponseField>
+
+<ResponseField name="user" type="object">
+  Basic profile data for the authenticated user.
+
+  <Expandable title="user fields">
+    <ResponseField name="name" type="string">
+      The user's first name.
+    </ResponseField>
+    <ResponseField name="lastname" type="string">
+      The user's last name.
+    </ResponseField>
+    <ResponseField name="email" type="string">
+      The normalized (lowercase) email address for the account.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+```json
+{
+  "message": "Inicio de sesión exitoso",
+  "accessToken": "<short-lived JWT>",
+  "refreshToken": "<long-lived JWT>",
+  "user": {
+    "name": "Jane",
+    "lastname": "Doe",
+    "email": "user@example.com"
+  }
+}
+```
+
+## Error Responses
+
+| Status | Condition | Details |
+|--------|-----------|---------|
+| `400`  | Validation failure | The request body did not pass Zod schema checks (e.g. invalid email format, password fewer than 8 characters). Response body contains a `message` array with per-field validation errors. |
+| `500`  | Wrong password | Password did not match the bcrypt hash stored in the database. Message: `"Contraseña incorrecta"`. |
+| `500`  | User not found | No account exists for the supplied email. Message: `"Usuario no encontrado"`. |
+
+<Note>
+  The API returns HTTP `500` (not `401`) for invalid credentials. Treat any non-200 response to this endpoint as a login failure and prompt the user to re-enter their credentials.
+</Note>

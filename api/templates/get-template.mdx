@@ -1,0 +1,129 @@
+---
+title: "GET /diagram/templates/:diagramId — Fetch One Template"
+sidebarTitle: "GET /diagram/templates/:id"
+description: "Retrieve a single diagram template by its numeric ID. No authentication required. The full template_data JSON object is included in every response."
+---
+
+The Fetch Template endpoint lets you retrieve a specific shared template by its primary key. Like the list endpoint, no authentication is required — templates are public platform resources accessible to any caller. The response includes the complete `template_data` JSONB payload alongside all metadata fields, making it suitable for loading a template directly into your diagram editor without a second request.
+
+## Endpoint
+
+```
+GET /diagram/templates/:diagramId
+```
+
+**Authentication:** None required.
+
+---
+
+## Path Parameters
+
+<ParamField path="diagramId" type="number" required>
+  The numeric primary key (`template_id`) of the template to retrieve. Must be a positive integer that corresponds to an existing template record.
+</ParamField>
+
+---
+
+## Example Request
+
+```curl
+curl -X GET http://localhost:4000/diagram/templates/1
+```
+
+---
+
+## Responses
+
+### 200 — Template Found
+
+Returns an object with a single `diagram` key containing the matched template record.
+
+<ResponseField name="diagram" type="object" required>
+  The full template record.
+
+  <Expandable title="Template object fields">
+    <ResponseField name="template_id" type="number">
+      Auto-incremented integer primary key that uniquely identifies this template.
+    </ResponseField>
+
+    <ResponseField name="name" type="string">
+      Human-readable name of the template, unique across all templates in the platform.
+    </ResponseField>
+
+    <ResponseField name="description" type="string | null">
+      Optional plain-text description. `null` if none was provided at creation time.
+    </ResponseField>
+
+    <ResponseField name="category_id" type="number | null">
+      Integer foreign key linking to a category record. `null` if uncategorized.
+    </ResponseField>
+
+    <ResponseField name="template_data" type="object">
+      The full JSONB diagram definition including nodes, edges, layout settings, and any custom diagram metadata. Returned as a parsed JSON object.
+    </ResponseField>
+
+    <ResponseField name="preview_image" type="string | null">
+      Base64-encoded PNG preview formatted as a data URI (`data:image/png;base64,...`). `null` if no image was uploaded.
+    </ResponseField>
+
+    <ResponseField name="created_at" type="string">
+      ISO 8601 timestamp of when this template was created.
+    </ResponseField>
+
+    <ResponseField name="updated_at" type="string">
+      ISO 8601 timestamp of the last update to this template.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+```json
+{
+  "diagram": {
+    "template_id": 1,
+    "name": "Basic Flowchart",
+    "description": "A simple start-to-end flowchart layout",
+    "category_id": 2,
+    "template_data": {
+      "nodes": [
+        { "id": "1", "type": "input", "data": { "label": "Start" }, "position": { "x": 0, "y": 0 } }
+      ],
+      "edges": []
+    },
+    "preview_image": "data:image/png;base64,iVBORw0KGgo...",
+    "created_at": "2024-03-15T10:22:00.000Z",
+    "updated_at": "2024-03-20T08:45:00.000Z"
+  }
+}
+```
+
+---
+
+### 404 — Template Not Found
+
+Returned when no template exists with the supplied `diagramId`.
+
+<Tabs>
+  <Tab title="Model-level 404">
+    ```json
+    {
+      "message": "Plantilla no encontrada"
+    }
+    ```
+  </Tab>
+  <Tab title="Controller-level 404">
+    ```json
+    {
+      "message": "Diagrama no encontrado"
+    }
+    ```
+  </Tab>
+</Tabs>
+
+### 500 — Internal Server Error
+
+```json
+{
+  "message": "Error interno del servidor",
+  "error": "<error detail>"
+}
+```

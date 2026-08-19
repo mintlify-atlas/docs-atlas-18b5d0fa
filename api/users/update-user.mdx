@@ -1,0 +1,76 @@
+---
+title: "PATCH /users — Update the Authenticated User Profile"
+sidebarTitle: "PATCH /users"
+description: "Update one or more profile fields — email, name, last name, or password — for the currently authenticated user. All body fields are optional."
+---
+
+The update endpoint allows the currently authenticated user to modify their own profile. The target `userId` is extracted directly from the decoded JWT payload by the `verifyToken` middleware — it is never taken from the request body, preventing users from modifying other accounts. The underlying model uses a dynamic SQL builder that only sets the columns corresponding to whichever fields are present in the validated request, so partial updates are fully supported.
+
+## Endpoint
+
+**`PATCH /users`** — Bearer token authentication required. The user to update is determined by the `userId` claim inside the JWT; no `userId` should be passed in the body.
+
+## Request Headers
+
+<ParamField header="Authorization" type="string" required>
+  Must be in the format `Bearer <accessToken>`. The `userId` is decoded from this token.
+</ParamField>
+
+## Request Body
+
+All fields are optional. At least one field must be provided, otherwise the request will be rejected.
+
+<ParamField body="email" type="string">
+  A new valid email address. Normalized to lowercase and trimmed. Must not already belong to a different account.
+</ParamField>
+
+<ParamField body="name" type="string">
+  Updated first name. Must be at least 3 characters after trimming.
+</ParamField>
+
+<ParamField body="lastName" type="string">
+  Updated last name. Must be at least 3 characters after trimming.
+</ParamField>
+
+<ParamField body="password" type="string">
+  New password. Must be at least 8 characters. Stored as a fresh bcrypt hash, replacing the existing one.
+</ParamField>
+
+## Example Request
+
+```bash
+curl -X PATCH http://localhost:4000/users \
+  -H "Authorization: Bearer <your-access-token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Janet",
+    "email": "janet.doe@example.com"
+  }'
+```
+
+## Response
+
+### 200 — Success
+
+```json
+{
+  "message": "Usuario actualizado correctamente"
+}
+```
+
+## Error Responses
+
+| Status | Code / Condition | Details |
+|--------|-----------------|---------|
+| `400`  | Validation failure | The body failed Zod schema checks. Response `message` contains per-field validation error details. |
+| `400`  | No fields provided | All recognized fields were absent or empty. Message: `"No se proporcionaron campos para actualizar"`. |
+| `401`  | `TOKEN_REQUIRED` | No `Authorization` header present. |
+| `401`  | `TOKEN_EXPIRED` | The access token has expired. Refresh it via `POST /auth/refresh`. |
+| `403`  | `INVALID_TOKEN` | The access token signature is invalid. |
+| `404`  | User not found | The `userId` extracted from the JWT does not match any row in the `users` table. Message: `"Usuario no encontrado"`. |
+| `500`  | Email already taken | The requested new email is already registered to a different account. Message: `"El email ya se encuentra registrado"`. |
+| `500`  | Internal server error | An unexpected database or runtime error occurred. |
+
+<Note>
+  Only the fields explicitly included in the request body are updated. Omitted fields retain their current values. For example, sending only `{ "name": "Janet" }` will not affect the user's email, password, or last name.
+</Note>

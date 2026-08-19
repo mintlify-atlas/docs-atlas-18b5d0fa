@@ -1,0 +1,58 @@
+---
+title: "GET /users — List All Registered Users"
+sidebarTitle: "GET /users"
+description: "Returns the complete array of registered users from the database. Requires a valid JWT access token passed as a Bearer token in the Authorization header."
+---
+
+The list-users endpoint runs a `SELECT * FROM users` query and returns every user row currently stored in PostgreSQL. Because it exposes all account data, it is protected by the `verifyToken` middleware, which verifies the JWT signature and expiry before allowing the request through. Include your `accessToken` — obtained from `POST /auth` — in the `Authorization` header of every call to this endpoint.
+
+## Endpoint
+
+**`GET /users`** — Bearer token authentication required.
+
+## Request Headers
+
+<ParamField header="Authorization" type="string" required>
+  Must be in the format `Bearer <accessToken>`. Obtain the token from `POST /auth` or `POST /auth/refresh`.
+</ParamField>
+
+## Example Request
+
+```bash
+curl -X GET http://localhost:4000/users \
+  -H "Authorization: Bearer <your-access-token>"
+```
+
+## Response
+
+### 200 — Success
+
+<ResponseField name="users" type="array">
+  An array of user objects as returned directly from the PostgreSQL `users` table. Each element contains all non-sensitive stored columns including `userid`, `email`, `name`, and `lastname`.
+</ResponseField>
+
+```json
+{
+  "users": [
+    {
+      "userid": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+      "email": "jane.doe@example.com",
+      "name": "Jane",
+      "lastname": "Doe"
+    }
+  ]
+}
+```
+
+## Error Responses
+
+| Status | Code | Condition |
+|--------|------|-----------|
+| `401`  | `TOKEN_REQUIRED` | No `Authorization` header or token was present in the request. |
+| `401`  | `TOKEN_EXPIRED` | The access token has passed its expiry time. Use `POST /auth/refresh` to obtain a new one. |
+| `403`  | `INVALID_TOKEN` | The token's signature is invalid or it has been tampered with. |
+| `500`  | — | A database error occurred while fetching users. Response includes `message` and `error` fields. |
+
+<Tip>
+  If you receive a `TOKEN_EXPIRED` error, call `POST /auth/refresh` with your refresh token to silently obtain a new access token, then retry this request.
+</Tip>

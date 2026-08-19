@@ -1,0 +1,134 @@
+---
+title: "Configure Graphora API Environment Variables"
+sidebarTitle: "Configuration"
+description: "A complete reference for every environment variable the Graphora API reads at startup, plus available npm scripts and cloud PostgreSQL connection guidance."
+---
+
+The Graphora API is configured entirely through environment variables. At startup, `dotenv` loads a `.env` file from the project root and makes all variables available to `app/config/config.js` and `app/config/db.js`. There are no config files you edit directly — every deployment-specific value lives in the environment.
+
+## Complete `.env` Reference
+
+```bash .env
+# ─── Server ───────────────────────────────────────────────
+PORT=4000
+
+# ─── JWT — Access Token ───────────────────────────────────
+JWT_SECRET=your_access_token_secret_here
+JWTEXPIRESIN=15m
+
+# ─── JWT — Refresh Token ──────────────────────────────────
+JWT_REFRESH_SECRET=your_refresh_token_secret_here
+JWTREFRESHEXPIRESIN=7d
+
+# ─── PostgreSQL ───────────────────────────────────────────
+DATABASE_USER=postgres
+DATABASE_PASSWORD=your_db_password
+DATABASE_NAME=graphora
+DATABASE_HOST=localhost
+DATABASE_PORT=5432
+```
+
+## Variable Reference
+
+### Server
+
+<ParamField query="PORT" type="number" default="4000">
+  The port the Express HTTP server listens on. When omitted, the server binds to port `4000` as defined in `app/config/config.js`:
+  `export const PORT = process.env.PORT || 4000`.
+</ParamField>
+
+### JWT — Access Token
+
+<ParamField query="JWT_SECRET" type="string" required>
+  The signing secret used to issue and verify short-lived access tokens via `jsonwebtoken`. Must be a long, random, unpredictable string. Changing this value immediately invalidates all currently issued access tokens.
+</ParamField>
+
+<ParamField query="JWTEXPIRESIN" type="string" required>
+  Expiry duration for access tokens. Accepts any value supported by the `jsonwebtoken` `expiresIn` option — for example `15m`, `1h`, or `86400` (seconds). A short value (e.g. `15m`) is recommended for security.
+</ParamField>
+
+### JWT — Refresh Token
+
+<ParamField query="JWT_REFRESH_SECRET" type="string" required>
+  A separate signing secret used exclusively for long-lived refresh tokens. Must be different from `JWT_SECRET`. Refresh tokens are stored in the database, so rotating this secret also requires clearing stored tokens.
+</ParamField>
+
+<ParamField query="JWTREFRESHEXPIRESIN" type="string" required>
+  Expiry duration for refresh tokens. A longer value such as `7d` or `30d` is typical. When a refresh token expires, the user must log in again to obtain a new pair.
+</ParamField>
+
+### PostgreSQL Database
+
+<ParamField query="DATABASE_USER" type="string" required>
+  The PostgreSQL role used to authenticate the connection pool. Passed to the `pg.Pool` constructor as `user` and also read by Sequelize-CLI during migrations.
+</ParamField>
+
+<ParamField query="DATABASE_PASSWORD" type="string" required>
+  Password for `DATABASE_USER`. Passed to `pg.Pool` as `password`.
+</ParamField>
+
+<ParamField query="DATABASE_NAME" type="string" required>
+  The name of the PostgreSQL database to connect to. The database must already exist before running migrations. Passed to `pg.Pool` as `database`.
+</ParamField>
+
+<ParamField query="DATABASE_HOST" type="string" required>
+  Hostname or IP address of the PostgreSQL server. Use `localhost` for a local instance or the hostname of your managed cloud database. Passed to `pg.Pool` as `host`.
+</ParamField>
+
+<ParamField query="DATABASE_PORT" type="number" default="5432">
+  TCP port the PostgreSQL server is listening on. The standard port is `5432`. Passed to `pg.Pool` as `port`.
+</ParamField>
+
+<Warning>
+  Never commit your `.env` file to version control. It is already listed in `.gitignore`, but audit your commits carefully — especially if you rotate secrets. Use a secrets manager or your CI/CD platform's environment variable store in production.
+</Warning>
+
+## Connecting to Neon Database (Cloud PostgreSQL)
+
+<Accordion title="Using a DATABASE_URL with SSL for Neon or other cloud providers">
+  `app/config/db.js` ships with a commented-out block that replaces the individual `DATABASE_*` variables with a single connection string and enables SSL — required by [Neon](https://neon.tech) and most managed PostgreSQL services.
+
+  To use it, comment out the default `Pool` constructor and uncomment the `DATABASE_URL` block:
+
+  ```js app/config/db.js (Neon variant)
+  import pkg from "pg";
+  const { Pool } = pkg;
+  import 'dotenv/config';
+
+  const pool = new Pool({
+      connectionString: process.env.DATABASE_URL,
+      ssl: {
+          rejectUnauthorized: false // Required for Neon
+      }
+  });
+
+  pool.connect()
+      .then(() => console.log("📡 Conectado a Neon PostgreSQL"))
+      .catch(err => console.error("❌ Error de conexión a Neon:", err));
+
+  export default pool;
+  ```
+
+  Then add a single variable to your `.env` instead of the five individual `DATABASE_*` values:
+
+  ```bash .env
+  DATABASE_URL=postgresql://user:password@ep-xxxx.us-east-2.aws.neon.tech/graphora?sslmode=require
+  ```
+
+  <Note>
+    When using `DATABASE_URL` for the pool, Sequelize-CLI migrations still require the individual `DATABASE_*` variables because they are read from `app/config/config.js`. You can keep both sets of variables in your `.env` simultaneously.
+  </Note>
+</Accordion>
+
+## Available npm Scripts
+
+All scripts are defined in `package.json` and can be run with `npm run <script>`.
+
+| Script                | Command                                                                                                     | Description                                                         |
+|-----------------------|-------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------|
+| `start`               | `node app/app.js`                                                                                           | Start the server in production mode.                                |
+| `dev`                 | `node --watch app/app.js`                                                                                   | Start the server with file-watching; restarts on any source change. |
+| `migrate`             | `sequelize-cli db:migrate --config app/config/config.js --migrations-path migrations`                      | Apply all pending Sequelize migrations.                             |
+| `migrate:undo`        | `sequelize-cli db:migrate:undo --config app/config/config.js --migrations-path migrations`                 | Revert the most recently applied migration.                         |
+| `migrate:undo:all`    | `sequelize-cli db:migrate:undo:all --config app/config/config.js --migrations-path migrations`             | Revert all migrations, dropping every managed table.                |
+| `make:migration`      | `sequelize-cli migration:generate --migrations-path migrations --name`                                      | Scaffold a new empty migration file. Append the migration name as a positional argument: `npm run make:migration -- create-users`. |

@@ -1,0 +1,339 @@
+---
+title: "Diagram Trash — Soft Delete, Restore, and Permanent Delete"
+sidebarTitle: "Trash"
+description: "Move diagrams to the trash, restore them to active, list all trashed diagrams, or permanently delete them. Permanent deletion requires a prior soft-delete."
+---
+
+Graphora uses a two-stage deletion lifecycle to protect users from accidental data loss. Moving a diagram to the trash sets its status to `D` (DELETED) but keeps the record in the database. From the trash the user can restore a diagram back to `A` (ACTIVE) or permanently delete it. **Permanent deletion is only permitted when the diagram is already in the trash** — attempting to hard-delete an active diagram returns an error. This page documents all four endpoints that manage this lifecycle.
+
+---
+
+## Trash lifecycle
+
+<Steps>
+  <Step title="Active">
+    The diagram has status `A` and is visible in `GET /diagram/me`. It can be edited, favorited, and viewed normally.
+  </Step>
+  <Step title="Soft Delete">
+    Call `PATCH /diagram/me/delete/:diagramId` to move the diagram to the trash. Its status changes to `D` and it disappears from the active list. `updated_at` is refreshed.
+  </Step>
+  <Step title="In Trash">
+    The diagram has status `D` and is visible in `GET /diagram/me/trash`. At this point you may either restore it or permanently delete it.
+  </Step>
+  <Step title="Restore (optional)">
+    Call `PATCH /diagram/me/restore/:diagramId` to set the status back to `A`. The diagram reappears in `GET /diagram/me` with all its data intact.
+  </Step>
+  <Step title="Permanent Delete">
+    Call `DELETE /diagram/me/:diagramId` to erase the record from the database entirely. This action is irreversible.
+  </Step>
+</Steps>
+
+---
+
+## PATCH /diagram/me/delete/:diagramId
+
+Soft-delete a diagram by moving it to the trash. The diagram's status is set to `D` (DELETED) and `updated_at` is updated to the current timestamp. The diagram is immediately removed from the active list but remains in the database and is recoverable.
+
+**Authentication:** Bearer token required.
+
+### Path parameters
+
+<ParamField path="diagramId" type="number" required>
+  The `template_id` of the diagram to soft-delete. The diagram must have `ACTIVE` status (`A`) and belong to the authenticated user. Already-trashed diagrams return a 404.
+</ParamField>
+
+### Example request
+
+```bash
+curl -X PATCH http://localhost:4000/diagram/me/delete/42 \
+  -H "Authorization: Bearer <accessToken>"
+```
+
+### Response
+
+#### 200 OK
+
+```json
+{ "message": "Diagrama eliminado correctamente" }
+```
+
+<ResponseField name="message" type="string">
+  Confirmation string: `"Diagrama eliminado correctamente"`.
+</ResponseField>
+
+### Error responses
+
+<AccordionGroup>
+  <Accordion title="404 — Diagram not found or already deleted">
+    ```json
+    { "message": "Diagrama no encontrado o ya eliminado" }
+    ```
+  </Accordion>
+  <Accordion title="401 — Missing or malformed token">
+    ```json
+    { "message": "Token not provided" }
+    ```
+  </Accordion>
+  <Accordion title="403 — Invalid or expired token">
+    ```json
+    { "message": "Invalid or expired token" }
+    ```
+  </Accordion>
+  <Accordion title="500 — Internal server error">
+    ```json
+    { "message": "Error al obtener los diagramas", "error": "<detail>" }
+    ```
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## PATCH /diagram/me/restore/:diagramId
+
+Restore a diagram from the trash. The diagram's status is set back to `A` (ACTIVE) and `updated_at` is refreshed. The endpoint verifies that the diagram is currently in the trash before attempting the update; passing an active diagram's ID returns a 404.
+
+**Authentication:** Bearer token required.
+
+### Path parameters
+
+<ParamField path="diagramId" type="number" required>
+  The `template_id` of the diagram to restore. Must currently have `DELETED` status (`D`) and belong to the authenticated user.
+</ParamField>
+
+### Example request
+
+```bash
+curl -X PATCH http://localhost:4000/diagram/me/restore/42 \
+  -H "Authorization: Bearer <accessToken>"
+```
+
+### Response
+
+#### 200 OK
+
+Returns the restored diagram's core fields alongside the confirmation message.
+
+```json
+{
+  "message": "Diagrama restaurado correctamente",
+  "data": {
+    "template_id": 42,
+    "name": "System Architecture v2",
+    "description": "High-level overview of the backend services",
+    "template_data": { "nodes": [], "edges": [] },
+    "created_at": "2024-05-10T14:32:00.000Z"
+  }
+}
+```
+
+<ResponseField name="message" type="string">
+  Confirmation string: `"Diagrama restaurado correctamente"`.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  The restored diagram record.
+
+  <Expandable title="data fields">
+    <ResponseField name="template_id" type="number">
+      Unique identifier of the restored diagram.
+    </ResponseField>
+    <ResponseField name="name" type="string">
+      Display name of the diagram.
+    </ResponseField>
+    <ResponseField name="description" type="string | null">
+      Optional description. `null` if not set.
+    </ResponseField>
+    <ResponseField name="template_data" type="object">
+      The full diagram data object.
+    </ResponseField>
+    <ResponseField name="created_at" type="string (ISO 8601)">
+      Original creation timestamp.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Error responses
+
+<AccordionGroup>
+  <Accordion title="404 — Diagram not in trash">
+    Returned when no trashed diagram with the given `diagramId` exists for this user.
+
+    ```json
+    { "message": "Diagrama no encontrado o no ha sido enviado a la papelera" }
+    ```
+  </Accordion>
+  <Accordion title="401 — Missing or malformed token">
+    ```json
+    { "message": "Token not provided" }
+    ```
+  </Accordion>
+  <Accordion title="403 — Invalid or expired token">
+    ```json
+    { "message": "Invalid or expired token" }
+    ```
+  </Accordion>
+  <Accordion title="500 — Internal server error">
+    ```json
+    { "message": "Error al obtener los diagramas", "error": "<detail>" }
+    ```
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## GET /diagram/me/trash
+
+Returns all diagrams in the authenticated user's trash (status `D`), ordered by `updated_at` descending so the most recently trashed diagram appears first.
+
+**Authentication:** Bearer token required.
+
+### Request
+
+This endpoint accepts no path parameters, query parameters, or request body.
+
+```bash
+curl -X GET http://localhost:4000/diagram/me/trash \
+  -H "Authorization: Bearer <accessToken>"
+```
+
+### Response
+
+#### 200 OK
+
+```json
+{
+  "data": [
+    {
+      "template_id": 42,
+      "name": "Old Architecture Draft",
+      "description": "Deprecated design",
+      "template_data": { "nodes": [], "edges": [] },
+      "created_at": "2024-03-01T10:00:00.000Z",
+      "preview_image": null
+    }
+  ]
+}
+```
+
+<ResponseField name="data" type="array" required>
+  Array of trashed diagram objects ordered by `updated_at` descending.
+
+  <Expandable title="Diagram object fields">
+    <ResponseField name="template_id" type="number">
+      Unique identifier for the diagram.
+    </ResponseField>
+    <ResponseField name="name" type="string">
+      Display name of the diagram.
+    </ResponseField>
+    <ResponseField name="description" type="string | null">
+      Optional description. `null` if not set.
+    </ResponseField>
+    <ResponseField name="template_data" type="object">
+      The full diagram data object.
+    </ResponseField>
+    <ResponseField name="created_at" type="string (ISO 8601)">
+      Original creation timestamp.
+    </ResponseField>
+    <ResponseField name="preview_image" type="string | null">
+      Base64 data URI (`data:image/png;base64,...`) or `null` if no image was uploaded.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Error responses
+
+<AccordionGroup>
+  <Accordion title="404 — Trash is empty">
+    Returned when the user has no diagrams currently in the trash.
+
+    ```json
+    { "message": "No hay diagramas en la papelera" }
+    ```
+  </Accordion>
+  <Accordion title="401 — Missing or malformed token">
+    ```json
+    { "message": "Token not provided" }
+    ```
+  </Accordion>
+  <Accordion title="403 — Invalid or expired token">
+    ```json
+    { "message": "Invalid or expired token" }
+    ```
+  </Accordion>
+  <Accordion title="500 — Internal server error">
+    ```json
+    { "message": "Internal Server Error", "error": "<detail>" }
+    ```
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## DELETE /diagram/me/:diagramId
+
+Permanently delete a diagram from the database. This operation is irreversible and removes all associated data. The diagram **must already be in the trash** (status `D`) before it can be permanently deleted. Passing an active diagram's ID returns an explicit error prompting you to soft-delete first.
+
+**Authentication:** Bearer token required.
+
+### Path parameters
+
+<ParamField path="diagramId" type="number" required>
+  The `template_id` of the diagram to permanently delete. The diagram must have `DELETED` status (`D`) and belong to the authenticated user.
+</ParamField>
+
+### Example request
+
+```bash
+curl -X DELETE http://localhost:4000/diagram/me/42 \
+  -H "Authorization: Bearer <accessToken>"
+```
+
+### Response
+
+#### 200 OK
+
+```json
+{ "message": "Diagrama eliminado correctamente" }
+```
+
+<ResponseField name="message" type="string">
+  Confirmation string: `"Diagrama eliminado correctamente"`.
+</ResponseField>
+
+### Error responses
+
+<AccordionGroup>
+  <Accordion title="404 — Diagram not found">
+    Returned when no diagram with the given `diagramId` exists for this user.
+
+    ```json
+    { "message": "Diagrama no encontrado" }
+    ```
+  </Accordion>
+  <Accordion title="404 — Diagram must be trashed first">
+    Returned when the diagram exists but still has `ACTIVE` status. Soft-delete it first before attempting permanent deletion.
+
+    ```json
+    { "message": "Primero debes enviar el diagrama a la papelera" }
+    ```
+  </Accordion>
+  <Accordion title="401 — Missing or malformed token">
+    ```json
+    { "message": "Token not provided" }
+    ```
+  </Accordion>
+  <Accordion title="403 — Invalid or expired token">
+    ```json
+    { "message": "Invalid or expired token" }
+    ```
+  </Accordion>
+  <Accordion title="500 — Internal server error">
+    ```json
+    { "message": "Error al obtener los diagramas", "error": "<detail>" }
+    ```
+  </Accordion>
+</AccordionGroup>
+
+<Warning>
+  **Permanent deletion is irreversible.** Once a diagram is permanently deleted via `DELETE /diagram/me/:diagramId`, its record, `template_data`, and stored preview image are erased from the database with no recovery path. A diagram **must be soft-deleted first** (`PATCH /diagram/me/delete/:diagramId`) before this endpoint will accept the request.
+</Warning>

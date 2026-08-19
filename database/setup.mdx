@@ -1,0 +1,157 @@
+---
+title: "Set Up PostgreSQL for the Graphora API"
+sidebarTitle: "Setup"
+description: "Configure a local or cloud-hosted PostgreSQL database and connect it to the Graphora API using environment variables and a pg connection pool."
+---
+
+The Graphora API requires a running PostgreSQL instance before it can start. Database credentials are read from environment variables at startup — if the connection pool cannot reach the server, the application will throw an error immediately. You can run PostgreSQL locally on your own machine or use a managed cloud provider such as [Neon](https://neon.tech). Both approaches are covered below.
+
+## Local PostgreSQL Setup
+
+Follow these steps to get a local PostgreSQL server connected to the API.
+
+<Steps>
+  <Step title="Install PostgreSQL">
+    Download and install PostgreSQL 14 or later from the [official PostgreSQL downloads page](https://www.postgresql.org/download/). Most Linux distributions can install it directly from their package manager:
+
+    ```bash
+    # Ubuntu / Debian
+    sudo apt update && sudo apt install postgresql postgresql-contrib
+
+    # macOS (Homebrew)
+    brew install postgresql@16
+    ```
+
+    After installation, ensure the `postgresql` service is running before proceeding.
+  </Step>
+
+  <Step title="Create a database and user">
+    Open a `psql` session as the default `postgres` superuser and create a dedicated database and role for the API:
+
+    ```sql
+    -- Connect as the postgres superuser
+    psql -U postgres
+
+    -- Create a role with a password
+    CREATE USER graphora_user WITH PASSWORD 'your_password';
+
+    -- Create the application database
+    CREATE DATABASE graphora_db OWNER graphora_user;
+
+    -- Grant all privileges
+    GRANT ALL PRIVILEGES ON DATABASE graphora_db TO graphora_user;
+    ```
+  </Step>
+
+  <Step title="Set environment variables">
+    Create a `.env` file in the project root (next to `package.json`) and populate it with the five database variables the pool reads from `process.env`:
+
+    ```ini
+    # .env
+    DATABASE_USER=graphora_user
+    DATABASE_PASSWORD=your_password
+    DATABASE_NAME=graphora_db
+    DATABASE_HOST=localhost
+    DATABASE_PORT=5432
+    ```
+
+    These map directly to the `pg.Pool` constructor options in `app/config/db.js`:
+
+    ```js
+    const pool = new Pool({
+      user: process.env.DATABASE_USER,
+      host: process.env.DATABASE_HOST,
+      database: process.env.DATABASE_NAME,
+      password: process.env.DATABASE_PASSWORD,
+      port: process.env.DATABASE_PORT,
+    });
+    ```
+  </Step>
+
+  <Step title="Verify connectivity">
+    Start the development server and watch the console output. If all five variables resolve to a reachable server, the API will start normally on port 4000:
+
+    ```bash
+    npm run dev
+    ```
+
+    If the pool cannot connect (wrong credentials, wrong host, or PostgreSQL not running) it will surface an `ECONNREFUSED` or authentication error before accepting any requests. Fix the `.env` values and restart.
+  </Step>
+</Steps>
+
+## Local vs. Neon Database Configuration
+
+The connection pool in `app/config/db.js` ships with two configuration styles — one for individual environment variables (local) and one for a single `DATABASE_URL` connection string (Neon or any hosted provider). Choose the tab that matches your setup:
+
+<Tabs>
+  <Tab title="Local PostgreSQL">
+    Use individual variables. This is the active configuration in `app/config/db.js`:
+
+    ```ini
+    # .env — Local PostgreSQL
+    DATABASE_USER=graphora_user
+    DATABASE_PASSWORD=your_password
+    DATABASE_NAME=graphora_db
+    DATABASE_HOST=localhost
+    DATABASE_PORT=5432
+    ```
+
+    The pool is initialised as:
+
+    ```js
+    const pool = new Pool({
+      user: process.env.DATABASE_USER,
+      host: process.env.DATABASE_HOST,
+      database: process.env.DATABASE_NAME,
+      password: process.env.DATABASE_PASSWORD,
+      port: process.env.DATABASE_PORT,
+    });
+    ```
+  </Tab>
+
+  <Tab title="Neon Database">
+    Neon provides a single `DATABASE_URL` connection string and requires TLS with `rejectUnauthorized: false`. Replace the individual variable block with a single variable in `.env`:
+
+    ```ini
+    # .env — Neon Database
+    DATABASE_URL=postgresql://graphora_user:your_password@ep-xxxx.us-east-2.aws.neon.tech/graphora_db
+    ```
+
+    Then swap the pool constructor in `app/config/db.js` to the commented-out Neon block:
+
+    ```js
+    const pool = new Pool({
+      connectionString: process.env.DATABASE_URL,
+      ssl: {
+        rejectUnauthorized: false, // Required for Neon
+      },
+    });
+
+    pool.connect()
+      .then(() => console.log("📡 Connected to Neon PostgreSQL"))
+      .catch((err) => console.error("❌ Neon connection error:", err));
+    ```
+
+    <Tip>
+      Copy the connection string directly from your Neon project dashboard under **Connection Details**. Select the **Node.js** driver option to get the `pg`-compatible format.
+    </Tip>
+  </Tab>
+</Tabs>
+
+## Connection Pool
+
+The Graphora API uses `pg.Pool` from the [`pg`](https://node-postgres.com/) package (version `8.13.1`). A pool maintains multiple open connections to PostgreSQL and hands them out to incoming requests, reusing them when they are returned. This avoids the overhead of opening a new TCP connection for every query.
+
+The pool is exported as a default from `app/config/db.js` and imported directly into route handlers and service files wherever a database query is needed:
+
+```js
+import pool from "../config/db.js";
+
+const result = await pool.query("SELECT * FROM users WHERE userid = $1", [id]);
+```
+
+No manual pool sizing configuration is present in the source — the default `pg.Pool` settings (max 10 clients, 30-second idle timeout) apply.
+
+<Note>
+  Sequelize is listed as a dependency and its CLI is used exclusively to **run migrations** (see [Migrations](/database/migrations)). It is **not** used for querying at runtime. All application queries go through the raw `pg.Pool` instance, not through Sequelize models.
+</Note>

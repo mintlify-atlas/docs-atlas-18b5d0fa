@@ -1,0 +1,246 @@
+---
+title: "Graphora API Data Model and Database Schema"
+sidebarTitle: "Data Model"
+description: "A detailed reference for the four PostgreSQL tables powering Graphora, their column types and constraints, foreign-key relationships, and diagram lifecycle statuses."
+---
+
+The Graphora API persists all data in PostgreSQL across four core tables — `users`, `categories`, `templates`, and `user_diagrams` — plus a `refresh_tokens` table that supports the JWT authentication flow. Schemas are managed with Sequelize-CLI migrations, which means every column type, constraint, and default value is version-controlled and reproducible across environments. Understanding the data model is essential for interpreting API responses and designing client-side state.
+
+## Tables
+
+### `users`
+
+Stores the account record for every registered user. The primary key is a PostgreSQL-generated UUID, so no serial integer IDs are exposed in the API.
+
+```sql
+CREATE TABLE users (
+  userid      UUID    PRIMARY KEY DEFAULT gen_random_uuid(),
+  email       TEXT    NOT NULL,
+  password    TEXT    NOT NULL,        -- bcrypt hash
+  name        VARCHAR NOT NULL,
+  lastname    VARCHAR NOT NULL
+);
+```
+
+<Expandable title="Column reference">
+  <ResponseField name="userid" type="UUID" required>
+    Auto-generated UUID primary key. Generated server-side by PostgreSQL's `gen_random_uuid()` function.
+  </ResponseField>
+  <ResponseField name="email" type="TEXT" required>
+    Unique user email address. Used as the login credential.
+  </ResponseField>
+  <ResponseField name="password" type="TEXT" required>
+    bcrypt-hashed password. Never returned in API responses.
+  </ResponseField>
+  <ResponseField name="name" type="VARCHAR" required>
+    User's given name.
+  </ResponseField>
+  <ResponseField name="lastname" type="VARCHAR" required>
+    User's family name.
+  </ResponseField>
+</Expandable>
+
+---
+
+### `categories`
+
+Organises diagram templates into named groups. The `active` flag uses a single-character convention (`S` = active, `N` = inactive) consistent with the rest of the schema.
+
+```sql
+CREATE TABLE categories (
+  category_id BIGINT  PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
+  name        VARCHAR NOT NULL,
+  active      CHAR(1) NOT NULL DEFAULT 'S',
+  created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+```
+
+<Expandable title="Column reference">
+  <ResponseField name="category_id" type="BIGINT" required>
+    Auto-incrementing integer primary key.
+  </ResponseField>
+  <ResponseField name="name" type="VARCHAR" required>
+    Human-readable category label (e.g. "Flowcharts", "ER Diagrams").
+  </ResponseField>
+  <ResponseField name="active" type="CHAR(1)" required>
+    Visibility flag. `'S'` = active/shown; `'N'` = inactive/hidden. Defaults to `'S'`.
+  </ResponseField>
+  <ResponseField name="created_at" type="TIMESTAMP">
+    Row creation timestamp. Defaults to the current time.
+  </ResponseField>
+  <ResponseField name="updated_at" type="TIMESTAMP">
+    Last-modification timestamp. Defaults to the current time.
+  </ResponseField>
+</Expandable>
+
+---
+
+### `templates`
+
+Holds the official diagram templates that users can browse and copy into their personal workspace. Each template belongs to exactly one category and carries a JSONB canvas payload alongside an optional preview image.
+
+```sql
+CREATE TABLE templates (
+  template_id   BIGINT  PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
+  name          VARCHAR NOT NULL,
+  category_id   BIGINT  NOT NULL REFERENCES categories(category_id)
+                        ON DELETE RESTRICT ON UPDATE CASCADE,
+  template_data JSONB   NOT NULL,
+  preview_image TEXT    NOT NULL,
+  created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+```
+
+<Expandable title="Column reference">
+  <ResponseField name="template_id" type="BIGINT" required>
+    Auto-incrementing integer primary key.
+  </ResponseField>
+  <ResponseField name="name" type="VARCHAR" required>
+    Template display name.
+  </ResponseField>
+  <ResponseField name="category_id" type="BIGINT" required>
+    Foreign key referencing `categories.category_id`. Deletion of a category is blocked (`RESTRICT`) if templates still reference it; updates cascade.
+  </ResponseField>
+  <ResponseField name="template_data" type="JSONB" required>
+    The diagram canvas payload — nodes, edges, styles, and layout data — stored as structured JSON for fast querying.
+  </ResponseField>
+  <ResponseField name="preview_image" type="TEXT" required>
+    Preview image stored as a base64 data URI (`data:image/png;base64,...`). Uploaded via multipart form-data and encoded before storage.
+  </ResponseField>
+  <ResponseField name="created_at" type="TIMESTAMP">
+    Row creation timestamp.
+  </ResponseField>
+  <ResponseField name="updated_at" type="TIMESTAMP">
+    Last-modification timestamp.
+  </ResponseField>
+</Expandable>
+
+---
+
+### `user_diagrams`
+
+Holds every personal diagram a user has created or saved. This is the central table for the `/diagram/me` route family. It tracks ownership, soft-delete status, favourites, and diagram canvas state independently from the originating template.
+
+```sql
+CREATE TABLE user_diagrams (
+  template_id   BIGINT  PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
+  user_id       UUID    NOT NULL REFERENCES users(userid)
+                        ON DELETE RESTRICT ON UPDATE CASCADE,
+  name          VARCHAR NOT NULL,
+  description   TEXT,
+  template_data JSONB,
+  is_favorite   CHAR(1) DEFAULT 'N',
+  preview_image TEXT,
+  status        CHAR(1) DEFAULT 'A',
+  created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+```
+
+<Expandable title="Column reference">
+  <ResponseField name="template_id" type="BIGINT" required>
+    Auto-incrementing integer primary key (the user's diagram ID).
+  </ResponseField>
+  <ResponseField name="user_id" type="UUID" required>
+    Foreign key referencing `users.userid`. Deletion of a user is blocked (`RESTRICT`) while diagrams remain; updates cascade.
+  </ResponseField>
+  <ResponseField name="name" type="VARCHAR" required>
+    User-assigned diagram name.
+  </ResponseField>
+  <ResponseField name="description" type="TEXT">
+    Optional longer description of the diagram.
+  </ResponseField>
+  <ResponseField name="template_data" type="JSONB">
+    The live canvas payload for this diagram, independently editable from the source template.
+  </ResponseField>
+  <ResponseField name="is_favorite" type="CHAR(1)">
+    Favourite flag. `'Y'` = favourited; `'N'` = not favourited. Defaults to `'N'`. Toggled via `PATCH /diagram/me/favorite/:diagramId`.
+  </ResponseField>
+  <ResponseField name="preview_image" type="TEXT">
+    Optional preview image stored as a base64 data URI. Uploaded via multipart form-data.
+  </ResponseField>
+  <ResponseField name="status" type="CHAR(1)">
+    Lifecycle status of the diagram. Defaults to `'A'`. See [Diagram Status Values](#diagram-status-values) below.
+  </ResponseField>
+  <ResponseField name="created_at" type="TIMESTAMP">
+    Row creation timestamp.
+  </ResponseField>
+  <ResponseField name="updated_at" type="TIMESTAMP">
+    Last-modification timestamp.
+  </ResponseField>
+</Expandable>
+
+---
+
+### `refresh_tokens`
+
+Supports the JWT dual-token authentication strategy. When a user logs in, a long-lived refresh token is persisted here. The `POST /auth/refresh` endpoint validates against this table before issuing a new access token. Tokens are invalidated by deletion (logout) or by the `expiresat` timestamp.
+
+```sql
+CREATE TABLE refresh_tokens (
+  token     TEXT      NOT NULL,
+  userid    UUID      NOT NULL REFERENCES users(userid),
+  expiresat TIMESTAMP NOT NULL
+);
+```
+
+<Expandable title="Column reference">
+  <ResponseField name="token" type="TEXT" required>
+    The raw JWT refresh token string, inserted at login via `tokenService.storeRefreshToken()`.
+  </ResponseField>
+  <ResponseField name="userid" type="UUID" required>
+    The owning user's UUID, referencing `users.userid`.
+  </ResponseField>
+  <ResponseField name="expiresat" type="TIMESTAMP" required>
+    Expiry timestamp calculated as `NOW() + INTERVAL '<jwtRefreshExpiresIn>'` at insert time. The `verifyRefreshToken` middleware filters with `expiresat > NOW()`.
+  </ResponseField>
+</Expandable>
+
+---
+
+## Diagram Status Values
+
+The `status` column in `user_diagrams` uses single- or double-character codes defined in `app/constants/diagramStatus.js`. These drive soft-delete and archive behaviour across the `/diagram/me` route family:
+
+| Constant | Value | Meaning |
+|---|---|---|
+| `DiagramStatus.ACTIVE` | `'A'` | Diagram is live and visible in the user's workspace. Default on creation. |
+| `DiagramStatus.DELETED` | `'D'` | Diagram has been soft-deleted. Visible in `GET /diagram/me/trash`; excluded from the main listing. |
+| `DiagramStatus.ARCHIVED` | `'AR'` | Diagram has been archived. Hidden from the default listing but not permanently removed. |
+
+<CodeGroup>
+```javascript diagramStatus.js
+// app/constants/diagramStatus.js
+export const DiagramStatus = {
+    ACTIVE:   'A',
+    DELETED:  'D',
+    ARCHIVED: 'AR'
+};
+```
+</CodeGroup>
+
+## Relationships
+
+The entity relationships between the five tables are enforced at the database level via foreign-key constraints:
+
+```
+users ──────────────< user_diagrams
+  users.userid  ←  user_diagrams.user_id
+  (one user → many diagrams)
+
+categories ──────────< templates
+  categories.category_id  ←  templates.category_id
+  (one category → many templates)
+
+users ──────────────< refresh_tokens
+  users.userid  ←  refresh_tokens.userid
+  (one user → many refresh tokens, pruned on logout)
+```
+
+Both `user_diagrams.user_id → users.userid` and `templates.category_id → categories.category_id` are declared with `ON DELETE RESTRICT`, preventing orphaned records by blocking parent row deletion while child rows exist. Both use `ON UPDATE CASCADE` so primary-key changes propagate automatically.
+
+<Tip>
+  Preview images (`preview_image` columns in both `templates` and `user_diagrams`) are uploaded as binary file data via multipart/form-data requests and stored as base64-encoded data URIs in the database. When the API returns these fields, clients receive a ready-to-use `data:image/png;base64,...` string that can be set directly as an `<img src>` attribute — no additional decoding step is required.
+</Tip>

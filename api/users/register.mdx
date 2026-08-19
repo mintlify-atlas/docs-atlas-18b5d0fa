@@ -1,0 +1,64 @@
+---
+title: "POST /users — Register a New User Account"
+sidebarTitle: "POST /users"
+description: "Create a new Graphora user account by supplying an email, password, first name, and last name. Returns HTTP 201 on success with a confirmation message."
+---
+
+The registration endpoint validates the incoming payload against a strict Zod schema, confirms that the email address is not already in use, hashes the password with bcrypt, and persists the new user to PostgreSQL with a UUID primary key generated via `uuidv4`. No authentication is required to call this endpoint — it is the entry point for all new users.
+
+## Endpoint
+
+**`POST /users`** — No authentication required.
+
+## Request Body
+
+<ParamField body="email" type="string" required>
+  A valid email address for the new account. Normalized to lowercase before being stored. Must not already exist in the database.
+</ParamField>
+
+<ParamField body="password" type="string" required>
+  The account password. Must be at least 8 characters long. Stored as a bcrypt hash — never in plaintext.
+</ParamField>
+
+<ParamField body="name" type="string" required>
+  The user's first name. Must be at least 3 characters.
+</ParamField>
+
+<ParamField body="lastName" type="string" required>
+  The user's last name. Must be at least 3 characters.
+</ParamField>
+
+## Example Request
+
+```bash
+curl -X POST http://localhost:4000/users \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "jane.doe@example.com",
+    "password": "securepass123",
+    "name": "Jane",
+    "lastName": "Doe"
+  }'
+```
+
+## Response
+
+### 201 — Created
+
+```json
+{
+  "message": "Usuario creado con éxito"
+}
+```
+
+## Error Responses
+
+| Status | Condition | Details |
+|--------|-----------|---------|
+| `400`  | Validation failure | The request body failed Zod validation. The `message` field contains an array of per-field validation errors, e.g. invalid email format, password shorter than 8 chars, or `name`/`lastName` shorter than 3 chars. |
+| `500`  | Email already registered | An account with the supplied email already exists. Message: `"El email ya se encuentra registrado"`. |
+| `500`  | Internal server error | An unexpected database or runtime error occurred. Response includes `message` and `error` fields. |
+
+<Note>
+  The `lastName` field in the request body maps to the `lastname` column in the `users` table. Make sure to use camelCase `lastName` in your JSON payload.
+</Note>

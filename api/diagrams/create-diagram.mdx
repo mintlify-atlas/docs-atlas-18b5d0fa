@@ -1,0 +1,118 @@
+---
+title: "POST /diagram/me — Create a New User Diagram"
+sidebarTitle: "POST /diagram/me"
+description: "Save a new diagram for the authenticated user. Accepts multipart/form-data with diagram JSON and an optional preview image file uploaded as binary."
+---
+
+The `POST /diagram/me` endpoint creates a new diagram record owned by the authenticated user and saves it with `ACTIVE` status. Because it supports an optional PNG preview image, the request must be sent as `multipart/form-data` rather than JSON. The `template_data` field holds the diagram's node/edge graph — it is a JSON object serialized as a string inside the form. The server parses and validates it before inserting. The `userId` is extracted from the JWT payload and never supplied in the request body.
+
+## Endpoint
+
+```
+POST /diagram/me
+```
+
+**Authentication:** Bearer token required in the `Authorization` header.  
+**Content-Type:** `multipart/form-data`
+
+## Request body
+
+<ParamField body="name" type="string" required>
+  The diagram's display name. Must be at least 1 character. Validated by Zod schema on the server.
+</ParamField>
+
+<ParamField body="description" type="string">
+  An optional human-readable description of the diagram. Omit or leave blank to store as `null`.
+</ParamField>
+
+<ParamField body="template_data" type="string (JSON)" required>
+  The diagram's data payload serialized as a JSON string within the form field. The server calls `JSON.parse()` on this value before Zod validation, so any invalid JSON will be rejected immediately with a 400 response.
+</ParamField>
+
+<ParamField body="preview_image" type="file">
+  An optional PNG image file representing the diagram's visual preview. Sent as a binary file upload via the `preview_image` form field. Stored as a binary buffer in PostgreSQL and returned as a Base64 data URI on reads.
+</ParamField>
+
+### Example request
+
+```bash
+curl -X POST http://localhost:4000/diagram/me \
+  -H "Authorization: Bearer <accessToken>" \
+  -F "name=My New Diagram" \
+  -F "description=Initial architecture draft" \
+  -F 'template_data={"nodes":[{"id":"1","type":"box","data":{"label":"Service A"}}],"edges":[]}' \
+  -F "preview_image=@/path/to/preview.png"
+```
+
+<Warning>
+  `template_data` **must be a valid JSON string** serialized inside the form field. Sending a raw object or malformed JSON causes the server to return a 400 with `{ "message": "template_data no es un JSON válido" }` before Zod validation even runs.
+</Warning>
+
+## Response
+
+### 201 Created
+
+Returned when the diagram is inserted successfully.
+
+```json
+{
+  "message": "Diagrama guardado exitosamente",
+  "diagramId": 87
+}
+```
+
+<ResponseField name="message" type="string">
+  Confirmation string: `"Diagrama guardado exitosamente"`.
+</ResponseField>
+
+<ResponseField name="diagramId" type="number">
+  The `template_id` of the newly created diagram. Use this value as the `diagramId` path parameter in subsequent read, update, or delete requests.
+</ResponseField>
+
+### Error responses
+
+<AccordionGroup>
+  <Accordion title="400 — Validation error">
+    Returned when Zod validation fails (e.g. `name` is missing) or when `template_data` is not valid JSON.
+
+    ```json
+    {
+      "message": [
+        {
+          "code": "too_small",
+          "path": ["name"],
+          "message": "El nombre es requerido"
+        }
+      ]
+    }
+    ```
+  </Accordion>
+  <Accordion title="400 — Invalid template_data JSON">
+    Returned specifically when `template_data` cannot be parsed as JSON.
+
+    ```json
+    { "message": "template_data no es un JSON válido" }
+    ```
+  </Accordion>
+  <Accordion title="401 — Missing or malformed token">
+    Returned when the `Authorization` header is absent or the token cannot be parsed.
+
+    ```json
+    { "message": "Token not provided" }
+    ```
+  </Accordion>
+  <Accordion title="403 — Invalid or expired token">
+    Returned when the Bearer token has expired or its signature is invalid.
+
+    ```json
+    { "message": "Invalid or expired token" }
+    ```
+  </Accordion>
+  <Accordion title="500 — Internal server error">
+    Returned on unexpected database or server failures.
+
+    ```json
+    { "message": "Internal Server Error", "error": "<detail>" }
+    ```
+  </Accordion>
+</AccordionGroup>

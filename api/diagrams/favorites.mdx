@@ -1,0 +1,190 @@
+---
+title: "Manage Favorite Diagrams — Get and Toggle Favorites"
+sidebarTitle: "Favorites"
+description: "Mark or unmark any active diagram as a favorite, and retrieve the full list of favorited diagrams for the authenticated user, ordered by last update."
+---
+
+Graphora lets users pin important diagrams by marking them as favorites. This page covers two endpoints: `PATCH /diagram/me/favorite/:diagramId` to toggle the favorite flag on a single diagram, and `GET /diagram/me/favorites` to retrieve all diagrams the user has marked as favorites. Both endpoints require a valid Bearer token. The `userId` is always read from the JWT payload and never passed in the request.
+
+---
+
+## PATCH /diagram/me/favorite/:diagramId
+
+Toggle the `is_favorite` flag on a specific diagram. Set `is_favorite` to `true` to mark it as a favorite, or `false` to remove it from favorites.
+
+**Authentication:** Bearer token required.
+
+### Path parameters
+
+<ParamField path="diagramId" type="number" required>
+  The unique identifier (`template_id`) of the diagram whose favorite status you want to change. The diagram must be active (status `A`) and owned by the authenticated user.
+</ParamField>
+
+### Request body
+
+<ParamField body="is_favorite" type="boolean" required>
+  Set to `true` to mark the diagram as a favorite, or `false` to remove it from favorites. This value is written directly to the `is_favorite` column in the `user_diagrams` table.
+</ParamField>
+
+### Example requests
+
+<Tabs>
+  <Tab title="Mark as favorite">
+    ```bash
+    curl -X PATCH http://localhost:4000/diagram/me/favorite/42 \
+      -H "Authorization: Bearer <accessToken>" \
+      -H "Content-Type: application/json" \
+      -d '{ "is_favorite": true }'
+    ```
+  </Tab>
+  <Tab title="Remove from favorites">
+    ```bash
+    curl -X PATCH http://localhost:4000/diagram/me/favorite/42 \
+      -H "Authorization: Bearer <accessToken>" \
+      -H "Content-Type: application/json" \
+      -d '{ "is_favorite": false }'
+    ```
+  </Tab>
+</Tabs>
+
+### Response
+
+#### 200 OK
+
+The response message varies based on the value of `is_favorite` sent in the request.
+
+<Tabs>
+  <Tab title="Marked as favorite">
+    ```json
+    { "message": "Diagrama marcado como favorito" }
+    ```
+  </Tab>
+  <Tab title="Removed from favorites">
+    ```json
+    { "message": "Diagrama removido de favoritos" }
+    ```
+  </Tab>
+</Tabs>
+
+<ResponseField name="message" type="string">
+  `"Diagrama marcado como favorito"` when `is_favorite` is `true`, or `"Diagrama removido de favoritos"` when `false`.
+</ResponseField>
+
+### Error responses
+
+<AccordionGroup>
+  <Accordion title="404 — Diagram not found or deleted">
+    Returned when no active diagram with the given `diagramId` exists for this user.
+
+    ```json
+    { "message": "Diagrama no encontrado o eliminado" }
+    ```
+  </Accordion>
+  <Accordion title="401 — Missing or malformed token">
+    ```json
+    { "message": "Token not provided" }
+    ```
+  </Accordion>
+  <Accordion title="403 — Invalid or expired token">
+    ```json
+    { "message": "Invalid or expired token" }
+    ```
+  </Accordion>
+  <Accordion title="500 — Internal server error">
+    ```json
+    { "message": "Internal Server Error", "error": "<detail>" }
+    ```
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## GET /diagram/me/favorites
+
+Returns all diagrams the authenticated user has marked as favorites (`is_favorite = true`), ordered by `updated_at` descending. This query is not filtered by status — favorited diagrams appear here regardless of whether they were previously unfavorited and re-favorited.
+
+**Authentication:** Bearer token required.
+
+### Request
+
+This endpoint accepts no path parameters, query parameters, or request body.
+
+```bash
+curl -X GET http://localhost:4000/diagram/me/favorites \
+  -H "Authorization: Bearer <accessToken>"
+```
+
+### Response
+
+#### 200 OK
+
+```json
+{
+  "data": [
+    {
+      "template_id": 42,
+      "name": "System Architecture v2",
+      "description": "High-level overview of the backend services",
+      "template_data": { "nodes": [], "edges": [] },
+      "created_at": "2024-05-10T14:32:00.000Z",
+      "is_favorite": true,
+      "preview_image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAA..."
+    }
+  ]
+}
+```
+
+<ResponseField name="data" type="array" required>
+  Array of diagram objects the user has marked as favorites, ordered by `updated_at` descending.
+
+  <Expandable title="Diagram object fields">
+    <ResponseField name="template_id" type="number">
+      Unique identifier for the diagram.
+    </ResponseField>
+    <ResponseField name="name" type="string">
+      Display name of the diagram.
+    </ResponseField>
+    <ResponseField name="description" type="string | null">
+      Optional description. `null` if not set.
+    </ResponseField>
+    <ResponseField name="template_data" type="object">
+      The full diagram data object (nodes, edges, layout, etc.).
+    </ResponseField>
+    <ResponseField name="created_at" type="string (ISO 8601)">
+      Timestamp of when the diagram was created.
+    </ResponseField>
+    <ResponseField name="is_favorite" type="boolean">
+      Always `true` for items returned by this endpoint.
+    </ResponseField>
+    <ResponseField name="preview_image" type="string | null">
+      Base64 data URI of the preview image (`data:image/png;base64,...`) or `null` if none was uploaded.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Error responses
+
+<AccordionGroup>
+  <Accordion title="404 — No favorites found">
+    Returned when the user has not marked any diagram as a favorite.
+
+    ```json
+    { "message": "Aún no ha marcado algún diagrama como favorito" }
+    ```
+  </Accordion>
+  <Accordion title="401 — Missing or malformed token">
+    ```json
+    { "message": "Token not provided" }
+    ```
+  </Accordion>
+  <Accordion title="403 — Invalid or expired token">
+    ```json
+    { "message": "Invalid or expired token" }
+    ```
+  </Accordion>
+  <Accordion title="500 — Internal server error">
+    ```json
+    { "message": "Internal Server Error", "error": "<detail>" }
+    ```
+  </Accordion>
+</AccordionGroup>

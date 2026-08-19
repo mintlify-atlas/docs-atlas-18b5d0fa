@@ -1,0 +1,140 @@
+---
+title: "PUT /diagram/templates/:diagramId — Update a Template"
+sidebarTitle: "PUT /diagram/templates/:id"
+description: "Replace an existing template's data. Accepts multipart/form-data. If no new image is uploaded, the existing preview image is automatically preserved in the database."
+---
+
+The Update Template endpoint replaces the metadata and diagram data of an existing shared template. Like the create endpoint, the request body must be sent as `multipart/form-data` because an optional new preview image may be included. All body fields are optional in the update schema — you only need to send the fields you want to change. Crucially, if you omit the `preview_image` file, the server detects `req.file` as `undefined` and skips the `preview_image` column in the `UPDATE` statement, preserving whatever image was previously stored.
+
+## Endpoint
+
+```
+PUT /diagram/templates/:diagramId
+```
+
+**Authentication:** None required.
+
+---
+
+## Path Parameters
+
+<ParamField path="diagramId" type="number" required>
+  The numeric primary key (`template_id`) of the template you want to update. The server verifies the template exists before applying any changes; a missing record returns 404.
+</ParamField>
+
+---
+
+## Request Body — `multipart/form-data`
+
+All fields are optional per the `updateTemplateSchema` Zod definition. Send only the fields you wish to change.
+
+<ParamField body="name" type="string">
+  New display name for the template. If provided, must be at least 1 character. If omitted, the existing name is left unchanged.
+</ParamField>
+
+<ParamField body="description" type="string">
+  Updated plain-text description. Accepts `null` to clear the existing description, or omit to leave it unchanged.
+</ParamField>
+
+<ParamField body="category_id" type="number">
+  Updated integer category foreign key. Must be an integer when provided. Omit to leave unchanged.
+</ParamField>
+
+<ParamField body="template_data" type="string">
+  The updated diagram definition serialized as a JSON string. The server calls `JSON.parse()` on this value before validation. Omit to preserve the existing diagram data.
+</ParamField>
+
+<ParamField body="preview_image" type="file">
+  Optional replacement image file attached under the `preview_image` multipart field name. If omitted, the existing preview image stored in PostgreSQL is **not** modified. If provided, it replaces the current image buffer.
+</ParamField>
+
+---
+
+## Example Request
+
+<CodeGroup>
+```curl Update Name and Data Only
+curl -X PUT http://localhost:4000/diagram/templates/1 \
+  -F "name=Updated Flowchart" \
+  -F 'template_data={"nodes":[{"id":"1"}],"edges":[]}'
+```
+
+```curl Full Update with New Image
+curl -X PUT http://localhost:4000/diagram/templates/1 \
+  -F "name=Updated Flowchart" \
+  -F "description=Revised layout with additional nodes" \
+  -F "category_id=3" \
+  -F 'template_data={"nodes":[{"id":"1"}],"edges":[]}' \
+  -F "preview_image=@/path/to/new-preview.png"
+```
+</CodeGroup>
+
+---
+
+## Responses
+
+### 200 — Template Updated
+
+```json
+{
+  "message": "Plantilla actualizada correctamente"
+}
+```
+
+### 400 — Validation Error
+
+Returned when the provided fields fail Zod schema validation.
+
+<Tabs>
+  <Tab title="Zod Validation Failure">
+    ```json
+    {
+      "error": [
+        {
+          "code": "too_small",
+          "minimum": 1,
+          "type": "string",
+          "inclusive": true,
+          "exact": false,
+          "message": "String must contain at least 1 character(s)",
+          "path": ["name"]
+        }
+      ]
+    }
+    ```
+  </Tab>
+  <Tab title="Invalid template_data JSON">
+    Returned when the `template_data` form field value cannot be parsed as JSON.
+
+    ```json
+    {
+      "message": "template_data no es un JSON válido"
+    }
+    ```
+  </Tab>
+</Tabs>
+
+### 404 — Template Not Found
+
+Returned when no template exists with the given `diagramId`, or when the update query affects zero rows.
+
+```json
+{
+  "error": "Plantilla no encontrada"
+}
+```
+
+### 500 — Internal Server Error
+
+```json
+{
+  "message": "Error interno del servidor",
+  "error": "<error detail>"
+}
+```
+
+---
+
+<Tip>
+  To update only the preview image without changing any text fields, send just the `preview_image` file in the form — all other fields are optional. The server will update only the `preview_image` column and set `updated_at` to the current timestamp.
+</Tip>

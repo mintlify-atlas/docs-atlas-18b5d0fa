@@ -1,47 +1,141 @@
 ---
-title: "Quickstart"
-description: "Begin with a guide on the fastest path to a successful outcome"
+title: "Get Started with the Graphora API"
+sidebarTitle: "Quickstart"
+description: "Install dependencies, configure environment variables, run PostgreSQL migrations, and start the Graphora API server on your local machine in five steps."
 ---
 
-Describe how someone begins using your product. What is the first thing they need to do? Are there any prerequisites?
-
-A quickstart should take someone from zero to using your product. They'll get a quick win and a sense of what they can accomplish.
-
-## Prerequisites
-
-Before you begin, you must have:
-
-- Requirement one (for example, Node.js 18+, a free account, an API key)
-- Requirement two (for example, a compatible device, a compatible browser, a compatible operating system)
-
-## Get started
+This guide walks you through everything required to run the Graphora API locally — from cloning the repository to firing your first authenticated request. You will need Node.js 18.17.0 and a running PostgreSQL instance before you begin.
 
 <Steps>
-  <Step title="Install">
-    Describe how to install your product or sign up.
+
+  <Step title="Clone the Repository">
+    Pull the source code from GitHub onto your local machine.
 
     ```bash
-    npm install your-package
+    git clone https://github.com/CarlosGarcia20/Graphora-NodeJs.git
+    cd Graphora-NodeJs
     ```
   </Step>
-  <Step title="Configure">
-    Describe any setup or configuration needed before first use.
+
+  <Step title="Install Dependencies">
+    Install all runtime and development dependencies declared in `package.json`.
+
+    <CodeGroup>
+      ```bash npm
+      npm install
+      ```
+
+      ```bash pnpm
+      pnpm install
+      ```
+    </CodeGroup>
+
+    Key packages that will be installed include Express, pg, jsonwebtoken, Zod, Multer, bcrypt, and Sequelize-CLI.
+  </Step>
+
+  <Step title="Set Up Environment Variables">
+    Create a `.env` file in the project root. The API reads all runtime configuration from environment variables via `dotenv`. Copy the template below and fill in your values.
+
+    ```bash .env
+    # Server
+    PORT=4000
+
+    # JWT — access token
+    JWT_SECRET=your_access_token_secret_here
+    JWTEXPIRESIN=15m
+
+    # JWT — refresh token
+    JWT_REFRESH_SECRET=your_refresh_token_secret_here
+    JWTREFRESHEXPIRESIN=7d
+
+    # PostgreSQL
+    DATABASE_USER=postgres
+    DATABASE_PASSWORD=your_db_password
+    DATABASE_NAME=graphora
+    DATABASE_HOST=localhost
+    DATABASE_PORT=5432
+    ```
+
+    <Warning>
+      Never commit your `.env` file to version control. It is already listed in `.gitignore`, but double-check before pushing.
+    </Warning>
+  </Step>
+
+  <Step title="Run Database Migrations">
+    Apply all Sequelize migrations to create the required tables in your PostgreSQL database.
 
     ```bash
-    your-cli init
+    npm run migrate
     ```
-  </Step>
-  <Step title="Run it">
-    Show the first thing a user does to see it working.
 
-    ```bash
-    your-cli start
+    This runs `sequelize-cli db:migrate` pointed at `app/config/config.js`, reading your `DATABASE_*` environment variables to connect. If a migration fails, you can roll back the last one with `npm run migrate:undo` or reset everything with `npm run migrate:undo:all`.
+  </Step>
+
+  <Step title="Start the Server">
+    Launch the API. Choose production mode for a standard startup, or watch mode during development so the server restarts automatically on file changes.
+
+    <CodeGroup>
+      ```bash Production
+      npm start
+      ```
+
+      ```bash Watch Mode (Dev)
+      npm run dev
+      ```
+    </CodeGroup>
+
+    You should see the following in your terminal once the server is up:
+
+    ```
+    Servidor corriendo en el puerto 4000
     ```
   </Step>
+
 </Steps>
 
-<Tip>
-  Give people a way to get help. This could be a link to a support page, a chat with a customer support agent, or a forum for your product.
+<Note>
+  `PORT` defaults to `4000` when not set in your environment. All examples in this documentation use `http://localhost:4000` as the base URL.
+</Note>
 
-  Example: Need help? Reach out to us at [support@yourcompany.com](mailto:support@yourcompany.com).
+<Tip>
+  Use [fnm (Fast Node Manager)](https://github.com/Schniz/fnm) to manage multiple Node.js versions on the same machine. Run `fnm use 18.17.0` inside the project directory to switch automatically to the version declared in `package.json`.
 </Tip>
+
+## Smoke Test
+
+Once the server is running, register a user and then log in to confirm everything is wired up correctly.
+
+**1. Register a new user** via `POST /users`:
+
+```bash
+curl -s -X POST http://localhost:4000/users \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "ada@example.com",
+    "password": "supersecret123",
+    "name": "Ada",
+    "lastName": "Lovelace"
+  }'
+```
+
+**2. Log in with those credentials** via `POST /auth`:
+
+```bash
+curl -s -X POST http://localhost:4000/auth \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "ada@example.com",
+    "password": "supersecret123"
+  }'
+```
+
+A successful response returns both tokens:
+
+```json
+{
+  "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "refreshToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+}
+```
+
+Pass the `accessToken` as a `Bearer` token in the `Authorization` header of all subsequent requests to protected endpoints.

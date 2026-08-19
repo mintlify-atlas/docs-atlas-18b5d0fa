@@ -1,0 +1,124 @@
+{
+  "projectType": "api-service",
+  "projectName": "Graphora API",
+  "projectDescription": "A Node.js/Express REST API backend for a diagram creation platform, providing authentication, user management, reusable diagram templates, and personal user diagrams with favorites and soft-delete trash management.",
+  "theme": "luma",
+  "primaryColor": "#6366F1",
+  "lightColor": "#818CF8",
+  "darkColor": "#4338CA",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "configuration"
+            ]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "concepts/architecture",
+              "concepts/data-model"
+            ]
+          },
+          {
+            "group": "Authentication",
+            "pages": [
+              "auth/overview",
+              "auth/jwt-tokens"
+            ]
+          },
+          {
+            "group": "Database",
+            "pages": [
+              "database/setup",
+              "database/migrations"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Auth",
+            "pages": [
+              "api/auth/login",
+              "api/auth/refresh-token"
+            ]
+          },
+          {
+            "group": "Users",
+            "pages": [
+              "api/users/register",
+              "api/users/get-users",
+              "api/users/get-user-by-id",
+              "api/users/update-user",
+              "api/users/delete-user"
+            ]
+          },
+          {
+            "group": "Templates",
+            "pages": [
+              "api/templates/list-templates",
+              "api/templates/get-template",
+              "api/templates/create-template",
+              "api/templates/update-template",
+              "api/templates/delete-template"
+            ]
+          },
+          {
+            "group": "User Diagrams",
+            "pages": [
+              "api/diagrams/list-diagrams",
+              "api/diagrams/get-diagram",
+              "api/diagrams/create-diagram",
+              "api/diagrams/update-diagram",
+              "api/diagrams/favorites",
+              "api/diagrams/trash"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "JWT-based authentication with access token and refresh token rotation",
+    "User registration, login, profile update, and deletion",
+    "Reusable diagram templates with JSONB data and preview image upload",
+    "Per-user diagrams with full CRUD, favorites flagging, and soft-delete/restore trash flow",
+    "Zod schema validation on all incoming request bodies",
+    "PostgreSQL persistence via pg connection pool with Sequelize-CLI migrations",
+    "CORS middleware and morgan HTTP request logging",
+    "Multer multipart file upload for preview images (stored as binary buffers, returned as base64)"
+  ],
+  "publicApiSurface": [
+    "POST /auth — Login, returns accessToken + refreshToken",
+    "POST /auth/refresh — Rotate refresh token, returns new token pair",
+    "POST /users — Register a new user",
+    "GET /users — List all users (requires auth)",
+    "GET /users/:userId — Get user by ID",
+    "PATCH /users — Update authenticated user's profile",
+    "DELETE /users/:idUser — Delete user (requires auth)",
+    "GET /diagram/templates — List all diagram templates",
+    "GET /diagram/templates/:diagramId — Get template by ID",
+    "POST /diagram/templates — Create template (multipart/form-data)",
+    "PUT /diagram/templates/:diagramId — Update template (multipart/form-data)",
+    "DELETE /diagram/templates/:diagramId — Delete template",
+    "GET /diagram/me — List authenticated user's active diagrams",
+    "GET /diagram/me/favorites — List user's favorite diagrams",
+    "GET /diagram/me/trash — List user's soft-deleted diagrams",
+    "GET /diagram/me/:diagramId — Get single user diagram",
+    "POST /diagram/me — Create user diagram (multipart/form-data)",
+    "PUT /diagram/me/:diagramId — Update user diagram (multipart/form-data)",
+    "PATCH /diagram/me/delete/:diagramId — Soft-delete diagram to trash",
+    "PATCH /diagram/me/restore/:diagramId — Restore diagram from trash",
+    "PATCH /diagram/me/favorite/:diagramId — Toggle diagram favorite status",
+    "DELETE /diagram/me/:diagramId — Permanently delete diagram (must be in trash first)"
+  ]
+}

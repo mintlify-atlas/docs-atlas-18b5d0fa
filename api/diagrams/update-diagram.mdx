@@ -1,0 +1,135 @@
+---
+title: "PUT /diagram/me/:diagramId — Update a User Diagram"
+sidebarTitle: "PUT /diagram/me/:id"
+description: "Replace a diagram's name, description, and template data. Accepts multipart/form-data. The existing preview image is preserved when no new file is uploaded."
+---
+
+The `PUT /diagram/me/:diagramId` endpoint performs a full replacement of a diagram's mutable fields — `name`, `description`, and `template_data`. Like the create endpoint, it expects `multipart/form-data` to support the optional preview image file. If you omit `preview_image` from the request, the existing image stored in the database is preserved. If you include a new file, it overwrites the previous one. The `updated_at` column is set to the current timestamp automatically. Only diagrams with `ACTIVE` status can be updated; trashed diagrams must be restored first.
+
+## Endpoint
+
+```
+PUT /diagram/me/:diagramId
+```
+
+**Authentication:** Bearer token required in the `Authorization` header.  
+**Content-Type:** `multipart/form-data`
+
+## Path parameters
+
+<ParamField path="diagramId" type="number" required>
+  The unique identifier (`template_id`) of the diagram to update. Must belong to the authenticated user and have `ACTIVE` status.
+</ParamField>
+
+## Request body
+
+<ParamField body="name" type="string" required>
+  The diagram's new display name. Must be at least 1 character. Validated by the same Zod schema used at creation time.
+</ParamField>
+
+<ParamField body="description" type="string">
+  An optional updated description. Omit to store `null` in the database.
+</ParamField>
+
+<ParamField body="template_data" type="string (JSON)" required>
+  The updated diagram data serialized as a JSON string in the form field. The server parses and re-validates this value before writing.
+</ParamField>
+
+<ParamField body="preview_image" type="file">
+  An optional new PNG preview image. If omitted, the diagram's existing preview image in the database is left unchanged.
+</ParamField>
+
+### Example request
+
+```bash
+curl -X PUT http://localhost:4000/diagram/me/42 \
+  -H "Authorization: Bearer <accessToken>" \
+  -F "name=System Architecture v3" \
+  -F "description=Updated with new microservices layer" \
+  -F 'template_data={"nodes":[{"id":"1","type":"box","data":{"label":"Service B"}}],"edges":[]}' \
+  -F "preview_image=@/path/to/new-preview.png"
+```
+
+### Example request — update without changing the preview image
+
+```bash
+curl -X PUT http://localhost:4000/diagram/me/42 \
+  -H "Authorization: Bearer <accessToken>" \
+  -F "name=System Architecture v3" \
+  -F 'template_data={"nodes":[],"edges":[]}'
+```
+
+## Response
+
+### 200 OK
+
+Returned when the diagram is updated successfully.
+
+```json
+{
+  "message": "Diagrama actualizado correctamente"
+}
+```
+
+<ResponseField name="message" type="string">
+  Confirmation string: `"Diagrama actualizado correctamente"`.
+</ResponseField>
+
+### Error responses
+
+<AccordionGroup>
+  <Accordion title="400 — Validation error">
+    Returned when Zod validation fails or `template_data` is not valid JSON.
+
+    ```json
+    {
+      "message": [
+        {
+          "code": "too_small",
+          "path": ["name"],
+          "message": "El nombre es requerido"
+        }
+      ]
+    }
+    ```
+  </Accordion>
+  <Accordion title="400 — Invalid template_data JSON">
+    Returned specifically when `template_data` cannot be parsed as JSON.
+
+    ```json
+    { "message": "template_data no es un JSON válido" }
+    ```
+  </Accordion>
+  <Accordion title="404 — Diagram not found">
+    Returned when no active diagram with the given `diagramId` exists for this user.
+
+    ```json
+    { "message": "Diagrama no encontrado" }
+    ```
+  </Accordion>
+  <Accordion title="401 — Missing or malformed token">
+    Returned when the `Authorization` header is absent or the token cannot be parsed.
+
+    ```json
+    { "message": "Token not provided" }
+    ```
+  </Accordion>
+  <Accordion title="403 — Invalid or expired token">
+    Returned when the Bearer token has expired or its signature is invalid.
+
+    ```json
+    { "message": "Invalid or expired token" }
+    ```
+  </Accordion>
+  <Accordion title="500 — Internal server error">
+    Returned on unexpected database or server failures.
+
+    ```json
+    { "message": "Internal Server Error", "error": "<detail>" }
+    ```
+  </Accordion>
+</AccordionGroup>
+
+<Note>
+  To update a diagram that has been moved to the trash, you must first restore it via [`PATCH /diagram/me/restore/:diagramId`](/api/diagrams/trash). The update endpoint only targets diagrams with `ACTIVE` status (`A`).
+</Note>
